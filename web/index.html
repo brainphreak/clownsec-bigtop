@@ -267,12 +267,30 @@ async function api(method, url, body, raw) {
 
 let state = null, curLib = null, libData = { items: [], shows: [] }, bust = Date.now();
 
+// the top line: the home address(es) the 3DS at home uses, and with remote access on, the internet
+// address it uses away from home (asked of clownsec.com, at most every 10 minutes)
+let netIP = '', netAt = 0, netAsking = false;
+function showAddr() {
+  const home = (state.addresses || []).join('  ·  ') || 'no network address';
+  let t = 'Home: ' + home, tip = 'At home: if the 3DS does not find this server by itself, enter one of these addresses';
+  if (state.remoteOn && !state.viewer) {
+    t += '   ·   Internet: ' + (netIP ? netIP + ':' + state.port : '…');
+    tip += '. Away from home: the internet address (the router must forward port ' + state.port + ' to this computer)';
+    if (!netAsking && Date.now() - netAt > 600000) {
+      netAsking = true;
+      api('GET', '/admin/api/netcheck').then(n => { netIP = n.ip; }).catch(() => { netIP = '(unknown)'; })
+        .finally(() => { netAsking = false; netAt = Date.now(); showAddr(); });
+    }
+  }
+  $('#addr').textContent = t;
+  $('#addr').title = tip;
+}
+
 async function loadState() {
   state = await api('GET', '/admin/api/state');
   document.body.classList.toggle('viewer', !!state.viewer);
   $('#srvname').textContent = state.name;
-  $('#addr').textContent = (state.addresses || []).join('  ·  ') || 'no network address';
-  $('#addr').title = 'If the 3DS does not find this server by itself, enter one of these addresses';
+  showAddr();
   const sc = state.scan;
   $('#scanbtn').disabled = sc.running;
   $('#scanbar').hidden = !sc.running;
