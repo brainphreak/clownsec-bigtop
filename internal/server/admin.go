@@ -21,6 +21,7 @@ import (
 	"github.com/brainphreak/clownsec-bigtop/internal/catalog"
 	"github.com/brainphreak/clownsec-bigtop/internal/config"
 	"github.com/brainphreak/clownsec-bigtop/internal/library"
+	"github.com/brainphreak/clownsec-bigtop/internal/netaddr"
 	"github.com/brainphreak/clownsec-bigtop/internal/media"
 	"github.com/brainphreak/clownsec-bigtop/internal/tmdb"
 	"github.com/brainphreak/clownsec-bigtop/web"
@@ -61,6 +62,7 @@ func (s *Server) adminRoutes(m *http.ServeMux) {
 	a("POST /admin/api/depth3d/off", s.adDepth3DOff)
 	a("POST /admin/api/setup/done", s.adSetupDone)
 	a("POST /admin/api/remote/unlock", s.adRemoteUnlock)
+	a("GET /admin/api/netcheck", s.adNetCheck)
 	// the page shows posters through the same URLs the 3DS uses
 }
 
@@ -198,11 +200,8 @@ func (s *Server) adQuit(w http.ResponseWriter, r *http.Request) {
 // the addresses a 3DS can type in (ENTER ADDRESS), if discovery doesn't find this server
 func lanAddresses(port int) []string {
 	var out []string
-	ifs, _ := net.InterfaceAddrs()
-	for _, a := range ifs {
-		if n, ok := a.(*net.IPNet); ok && n.IP.To4() != nil && !n.IP.IsLoopback() && !n.IP.IsLinkLocalUnicast() {
-			out = append(out, n.IP.String()+":"+strconv.Itoa(port))
-		}
+	for _, ip := range netaddr.Home() {
+		out = append(out, ip+":"+strconv.Itoa(port))
 	}
 	return out
 }

@@ -498,6 +498,8 @@ buffer; the button changes at once and the switch happens when you stop pressing
    6 or more letters or digits, capitals don't matter; *make a random one* suggests one), and Save.
    Changing the key means typing the new one on each 3DS and browser used away from home.
 2. On your router, forward **TCP port 32500** to the Big Top computer (the address the setup page shows).
+   Settings shows your **internet address** (the one to type on the 3DS) and can **check that the port
+   is open from the internet** (clownsec.com tries to reach it — only ever your own address).
    If your home address changes now and then, a free dynamic DNS name (DuckDNS, No-IP, or your router's
    own) gives it one name that keeps working.
 3. On the 3DS: **Big Top → server → ENTER ADDRESS**, type `http://your-home-address:32500`, then the key.

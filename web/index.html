@@ -878,10 +878,13 @@ function remoteHint(st, typed) {
     · changing it means typing the new one on each 3DS and browser used away from home<br>
     ${st.remoteLocked ? `<b>${st.remoteLocked} address${st.remoteLocked > 1 ? 'es are' : ' is'} locked out</b> for typing a wrong key ten times ·
       <a href="#" id="sunlock" style="color:var(--accent2)">let ${st.remoteLocked > 1 ? 'them' : 'it'} try again now</a><br>` : ''}
+    Your internet address: <b id="snetip">…</b> ·
+      <a href="#" id="snetchk" style="color:var(--accent2)">check that the port is open from the internet</a>
+      <span id="snetres"></span><br>
     1. On your router, forward <b>TCP port ${st.port}</b> to <b>${esc(lan)}</b>.
        If your home address changes, a free dynamic DNS name (DuckDNS, No-IP, or your router's own) keeps one name for it.<br>
-    2. On the 3DS: Big Top &gt; server &gt; <b>ENTER ADDRESS</b>, type <code>http://your-home-address:${st.port}</code>, then the access key.<br>
-    3. In a browser: <code>http://your-home-address:${st.port}/</code> asks for the key once.<br>
+    2. On the 3DS: Big Top &gt; server &gt; <b>ENTER ADDRESS</b>, type <code>http://<span class="snetip2">your-internet-address</span>:${st.port}</code>, then the access key.<br>
+    3. In a browser: <code>http://<span class="snetip2">your-internet-address</span>:${st.port}/</code> asks for the key once.<br>
     Devices at home never need the key. Ten wrong keys lock that address out for 5 minutes.
     The connection isn't encrypted, so change the key if you think someone has seen it, and don't reuse a password you use elsewhere.`;
 }
@@ -965,6 +968,22 @@ function settingsDialog() {
   $('#wizard').onclick = ev => { ev.preventDefault(); close(); setupWizard(); };
   if ($('#d3off')) $('#d3off').onclick = async ev => { ev.preventDefault(); await api('POST', '/admin/api/depth3d/off'); await loadState(); close(); settingsDialog(); };
   const wireKey = () => {
+    if ($('#snetip')) {
+      api('GET', '/admin/api/netcheck').then(n => {
+        if (!$('#snetip')) return;
+        $('#snetip').textContent = n.ip;
+        document.querySelectorAll('.snetip2').forEach(e => e.textContent = n.ip);
+      }).catch(x => { if ($('#snetip')) $('#snetip').textContent = '(couldn\'t find out: ' + x.message + ')'; });
+      $('#snetchk').onclick = async ev => {
+        ev.preventDefault(); $('#snetres').textContent = ' checking…';
+        try {
+          const n = await api('GET', '/admin/api/netcheck?port=1');
+          $('#snetres').innerHTML = n.port === 'open' ? ' — <b style="color:#6c6">open: Big Top answers from the internet</b>'
+            : n.port === 'open-other' ? ' — <b style="color:#fc6">something answers, but not Big Top: is the port forwarded to this computer?</b>'
+            : ' — <b style="color:#f77">closed: forward the port on your router (and allow Big Top through the firewall)</b>';
+        } catch (x) { $('#snetres').textContent = ' — ' + x.message; }
+      };
+    }
     if ($('#srandkey')) $('#srandkey').onclick = ev => { ev.preventDefault(); $('#srkey').value = randomKey(); };
     if ($('#sunlock')) $('#sunlock').onclick = async ev => {
       ev.preventDefault();

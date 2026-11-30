@@ -1,10 +1,12 @@
 package server
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/subtle"
 	"fmt"
 	"html"
+	"io"
 	"log"
 	"net"
 	"net/http"
@@ -23,7 +25,7 @@ var privateNets = func() []*net.IPNet {
 	var out []*net.IPNet
 	for _, c := range []string{
 		"10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", // home networks
-		"100.64.0.0/10",                // carrier-grade NAT range: Tailscale and similar VPNs
+		"100.64.0.0/10",               // carrier-grade NAT range: Tailscale and similar VPNs
 		"169.254.0.0/16", "fe80::/10", // link-local
 		"fc00::/7", // IPv6 unique local
 	} {
@@ -231,4 +233,35 @@ func (s *Server) adRemoteUnlock(w http.ResponseWriter, r *http.Request) {
 		log.Printf("remote access: lockouts cleared")
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// GET /admin/api/netcheck[?port=1]: this home's internet address, as clownsec.com sees Big Top
+// (IPv4: what a router forwards), and with port=1 whether Big Top's port answers from the internet
+// -- clownsec.com/ip.php tries it, only ever against the address that asked.
+func (s *Server) adNetCheck(w http.ResponseWriter, r *http.Request) {
+	url := "https://www.clownsec.com/ip.php"
+	if r.URL.Query().Get("port") == "1" {
+		url += fmt.Sprintf("?check=%d", s.Cfg.Snapshot().Port)
+	}
+	tr := &http.Transport{DialContext: func(ctx context.Context, _, addr string) (net.Conn, error) {
+		return (&net.Dialer{Timeout: 6 * time.Second}).DialContext(ctx, "tcp4", addr)
+	}}
+	cl := &http.Client{Transport: tr, Timeout: 15 * time.Second}
+	resp, err := cl.Get(url)
+	if err != nil {
+		http.Error(w, "Couldn't ask clownsec.com: "+err.Error(), http.StatusBadGateway)
+		return
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(io.LimitReader(resp.Body, 256))
+	f := strings.Fields(string(b))
+	if resp.StatusCode != 200 || len(f) == 0 || net.ParseIP(f[0]) == nil {
+		http.Error(w, "clownsec.com gave no address", http.StatusBadGateway)
+		return
+	}
+	out := map[string]any{"ip": f[0]}
+	if len(f) > 1 {
+		out["port"] = f[1] // "open" (Big Top answered), "open-other" (something else did), "closed"
+	}
+	writeJSON(w, out)
 }

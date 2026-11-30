@@ -24,6 +24,7 @@ import (
 	"github.com/brainphreak/clownsec-bigtop/internal/depth3d"
 	"github.com/brainphreak/clownsec-bigtop/internal/discovery"
 	"github.com/brainphreak/clownsec-bigtop/internal/library"
+	"github.com/brainphreak/clownsec-bigtop/internal/netaddr"
 	"github.com/brainphreak/clownsec-bigtop/internal/media"
 	"github.com/brainphreak/clownsec-bigtop/internal/poster"
 	"github.com/brainphreak/clownsec-bigtop/internal/scan"
@@ -272,12 +273,5 @@ func fileExists(p string) bool { _, err := os.Stat(p); return err == nil }
 
 // the addresses a 3DS can be given (the same list the setup page shows)
 func lanAddrs() []string {
-	var out []string
-	ifs, _ := net.InterfaceAddrs()
-	for _, a := range ifs {
-		if n, ok := a.(*net.IPNet); ok && n.IP.To4() != nil && !n.IP.IsLoopback() && !n.IP.IsLinkLocalUnicast() {
-			out = append(out, n.IP.String())
-		}
-	}
-	return out
+	return netaddr.Home()
 }
