@@ -494,17 +494,20 @@ buffer; the button changes at once and the switch happens when you stop pressing
 
 ### Watching away from home (remote access)
 
-1. Settings → tick **Allow watching from outside the home**, and Save. Big Top makes an 8-letter
-   **access key** and shows it there (*make a new key* replaces it; the old one stops working).
+1. Settings → tick **Allow watching from outside the home**, choose an **access key** (like a password:
+   6 or more letters or digits, capitals don't matter; *make a random one* suggests one), and Save.
+   Changing the key means typing the new one on each 3DS and browser used away from home.
 2. On your router, forward **TCP port 32500** to the Big Top computer (the address the setup page shows).
    If your home address changes now and then, a free dynamic DNS name (DuckDNS, No-IP, or your router's
    own) gives it one name that keeps working.
 3. On the 3DS: **Big Top → server → ENTER ADDRESS**, type `http://your-home-address:32500`, then the key.
    In a browser, `http://your-home-address:32500/` asks for the key once.
 
-- Devices at home never need the key. Ten wrong keys shut that address out for 30 minutes.
+- Devices at home never need the key. Ten wrong keys lock that address out for 5 minutes; Settings
+  shows locked-out addresses and can let them try again at once.
 - From outside, Big Top is for **watching only**: libraries, info and settings change only from home.
-- The connection is plain HTTP, not encrypted: make a new key if you think someone has seen it.
+- The connection is plain HTTP, not encrypted: change the key if you think someone has seen it, and
+  don't reuse a password you use elsewhere.
 - A 3DS stream is small (about 1–2.5 Mbit/s even in 3D), so most home internet uploads keep up. MP4/MKV
   conversion and 2D to 3D still run on the home computer.
 - No router access (or no public address)? A travel router running Tailscale or WireGuard back home

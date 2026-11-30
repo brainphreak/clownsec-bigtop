@@ -863,18 +863,27 @@ function modeHint(st) {
 }
 
 // remote access: how to set it up, and the key
-function remoteHint(st) {
+function randomKey() {
+  const abc = 'abcdefghjkmnpqrstuvwxyz23456789', b = new Uint8Array(8);
+  crypto.getRandomValues(b);
+  return Array.from(b, x => abc[x % abc.length]).join('');
+}
+function remoteHint(st, typed) {
   if (!st.remoteOn)
     return 'Off: only devices on your home network (or on a VPN such as Tailscale) can watch. Settings never change from outside the home either way.';
   const lan = (st.addresses && st.addresses[0]) || ('this computer:' + st.port);
-  return `Access key: <b style="font-size:1.2em;letter-spacing:1px">${esc(st.remoteKey || '(save to make one)')}</b>
-    ${st.remoteKey ? '· <a href="#" id="snewkey" style="color:var(--accent2)">make a new key</a> (the old one stops working)' : ''}<br>
+  const key = typed !== undefined ? typed : (st.remoteKey || randomKey());
+  return `<div style="max-width:420px">${field('srkey', 'Access key: like a password, 6 or more letters or digits (capitals don\'t matter)', key)}</div>
+    <a href="#" id="srandkey" style="color:var(--accent2)">make a random one</a>
+    · changing it means typing the new one on each 3DS and browser used away from home<br>
+    ${st.remoteLocked ? `<b>${st.remoteLocked} address${st.remoteLocked > 1 ? 'es are' : ' is'} locked out</b> for typing a wrong key ten times ·
+      <a href="#" id="sunlock" style="color:var(--accent2)">let ${st.remoteLocked > 1 ? 'them' : 'it'} try again now</a><br>` : ''}
     1. On your router, forward <b>TCP port ${st.port}</b> to <b>${esc(lan)}</b>.
        If your home address changes, a free dynamic DNS name (DuckDNS, No-IP, or your router's own) keeps one name for it.<br>
     2. On the 3DS: Big Top &gt; server &gt; <b>ENTER ADDRESS</b>, type <code>http://your-home-address:${st.port}</code>, then the access key.<br>
     3. In a browser: <code>http://your-home-address:${st.port}/</code> asks for the key once.<br>
-    Devices at home never need the key. A wrong key ten times shuts that address out for 30 minutes.
-    The connection isn't encrypted, so make a new key if you think someone has seen it.`;
+    Devices at home never need the key. Ten wrong keys lock that address out for 5 minutes.
+    The connection isn't encrypted, so change the key if you think someone has seen it, and don't reuse a password you use elsewhere.`;
 }
 
 function settingsDialog() {
@@ -950,22 +959,27 @@ function settingsDialog() {
   };
   $('#wizard').onclick = ev => { ev.preventDefault(); close(); setupWizard(); };
   if ($('#d3off')) $('#d3off').onclick = async ev => { ev.preventDefault(); await api('POST', '/admin/api/depth3d/off'); await loadState(); close(); settingsDialog(); };
-  const wireKey = () => { if ($('#snewkey')) $('#snewkey').onclick = async ev => {
-    ev.preventDefault();
-    if (!confirm('Make a new access key? Consoles and browsers using the old one will have to type the new one.')) return;
-    try { const k = await api('POST', '/admin/api/remote/newkey'); state.remoteKey = k.remoteKey;
-          $('#sremotehint').innerHTML = remoteHint({ ...state, remoteOn: $('#sremoteon').checked }); wireKey(); }
-    catch (x) { $('#xerr').textContent = x.message; } }; };
+  const wireKey = () => {
+    if ($('#srandkey')) $('#srandkey').onclick = ev => { ev.preventDefault(); $('#srkey').value = randomKey(); };
+    if ($('#sunlock')) $('#sunlock').onclick = async ev => {
+      ev.preventDefault();
+      try { await api('POST', '/admin/api/remote/unlock'); state.remoteLocked = 0; redrawRemote(); }
+      catch (x) { $('#xerr').textContent = x.message; } };
+  };
+  const redrawRemote = () => {
+    const typed = $('#srkey') ? $('#srkey').value : undefined;
+    $('#sremotehint').innerHTML = remoteHint({ ...state, remoteOn: $('#sremoteon').checked }, typed); wireKey();
+  };
   wireKey();
-  $('#sremoteon').onchange = () => { $('#sremotehint').innerHTML = remoteHint({ ...state, remoteOn: $('#sremoteon').checked }); wireKey(); };
+  $('#sremoteon').onchange = redrawRemote;
   $('#smode').onchange = () => { $('#smodehint').innerHTML = modeHint({ ...state, encodeMode: $('#smode').value }); };
   $('#refresh').onclick = async ev => { ev.preventDefault(); await api('POST', '/admin/api/scan?refresh=1'); close(); poll(); };
   $('#xsave').onclick = async () => {
     const k = $('#stmdbkey').value.trim();
     const body = { name: $('#sname').value, allowRemoteAdmin: $('#sremote').checked, remoteOn: $('#sremoteon').checked, encodeMode: $('#smode').value, tmdbOn: $('#stmdb').checked };
+    if ($('#sremoteon').checked && $('#srkey')) body.remoteKey = $('#srkey').value;
     if (k) body.tmdbKey = k.toLowerCase() === 'none' ? '' : k; // empty: keep what is set
-    try { await api('PUT', '/admin/api/settings', body); close(); refresh();
-          if (body.remoteOn && !state.remoteKey) { await loadState(); settingsDialog(); } } // show the key just made
+    try { await api('PUT', '/admin/api/settings', body); close(); refresh(); }
     catch (x) { $('#xerr').textContent = x.message; }
   };
 }

@@ -60,7 +60,7 @@ func (s *Server) adminRoutes(m *http.ServeMux) {
 	a("POST /admin/api/depth3d/test", s.adDepth3DTest)
 	a("POST /admin/api/depth3d/off", s.adDepth3DOff)
 	a("POST /admin/api/setup/done", s.adSetupDone)
-	a("POST /admin/api/remote/newkey", s.adRemoteNewKey)
+	a("POST /admin/api/remote/unlock", s.adRemoteUnlock)
 	// the page shows posters through the same URLs the 3DS uses
 }
 
@@ -149,7 +149,7 @@ func (s *Server) adState(w http.ResponseWriter, r *http.Request) {
 		"scan": s.Scanner.Status(), "catalog": map[string]int{"movies": cm, "shows": cs},
 		"update": s.Updater.Status(), "ffmpeg": s.Media.Status(), "setupDone": c.SetupDone, "depth3d": c.Depth3D,
 		"tmdbOn": !c.TMDBOff, "tmdbOwnKey": c.TMDBKey != "", // the key itself never leaves Big Top
-		"remoteOn": c.RemoteOn, "remoteKey": FormatKey(c.RemoteKey),
+		"remoteOn": c.RemoteOn, "remoteKey": c.RemoteKey, "remoteLocked": len(lockedOut()),
 	})
 }
 
@@ -215,10 +215,20 @@ func (s *Server) adSettings(w http.ResponseWriter, r *http.Request) {
 		TMDBOn           *bool   `json:"tmdbOn"`
 		TMDBKey          *string `json:"tmdbKey"` // "" = through clownsec.com again
 		RemoteOn         *bool   `json:"remoteOn"`
+		RemoteKey        *string `json:"remoteKey"` // the user's own; "" = a random one
 	}
 	if err := readJSON(r, &in); err != nil {
 		bad(w, err.Error())
 		return
+	}
+	key := ""
+	if in.RemoteKey != nil && strings.TrimSpace(*in.RemoteKey) != "" {
+		k, msg := CheckKey(*in.RemoteKey)
+		if msg != "" {
+			bad(w, msg)
+			return
+		}
+		key = k
 	}
 	err := s.Cfg.Update(func(c *config.Config) {
 		if in.Name != nil && strings.TrimSpace(*in.Name) != "" {
@@ -242,6 +252,11 @@ func (s *Server) adSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		if in.RemoteOn != nil {
 			c.RemoteOn = *in.RemoteOn
+		}
+		if key != "" {
+			c.RemoteKey = key
+		}
+		if in.RemoteOn != nil {
 			if c.RemoteOn && c.RemoteKey == "" {
 				c.RemoteKey = NewRemoteKey()
 			}

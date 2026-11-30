@@ -11,8 +11,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/brainphreak/clownsec-bigtop/internal/config"
 )
 
 // Remote access: watching from outside the home. Devices on the home network (and on a VPN such as
@@ -83,14 +81,6 @@ func normKey(k string) string {
 	}, k)
 }
 
-// FormatKey: how the setup page shows it ("abcd-efgh").
-func FormatKey(k string) string {
-	if len(k) == 8 {
-		return k[:4] + "-" + k[4:]
-	}
-	return k
-}
-
 // failed keys: an address that gets it wrong too often is shut out for a while
 var keyFails = struct {
 	sync.Mutex
@@ -106,7 +96,7 @@ type failRec struct {
 const (
 	maxKeyFails = 10
 	failWindow  = 10 * time.Minute
-	blockFor    = 30 * time.Minute
+	blockFor    = 5 * time.Minute
 )
 
 func blocked(ip string) bool {
@@ -135,7 +125,7 @@ func noteFail(ip string) {
 	f.n++
 	if f.n >= maxKeyFails {
 		f.until = now.Add(blockFor)
-		log.Printf("remote access: %s typed a wrong key %d times -- shut out for %v", ip, f.n, blockFor)
+		log.Printf("remote access: %s typed a wrong key %d times -- shut out for %v (Settings can clear it)", ip, f.n, blockFor)
 	}
 }
 
@@ -202,13 +192,43 @@ func (s *Server) remoteGate(h http.Handler) http.Handler {
 	})
 }
 
-// POST /admin/api/remote/newkey: a new key (the old one stops working).
-func (s *Server) adRemoteNewKey(w http.ResponseWriter, r *http.Request) {
-	k := NewRemoteKey()
-	if err := s.Cfg.Update(func(c *config.Config) { c.RemoteKey = k }); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+// CheckKey: a key the user typed, as kept (lower case, no spaces or dashes), or why it can't be one.
+// Letters and digits only, so it goes into a 3DS keyboard and a URL as is.
+func CheckKey(k string) (string, string) {
+	k = normKey(k)
+	if len(k) < 6 || len(k) > 32 {
+		return "", "The access key needs 6 to 32 letters or digits."
 	}
-	log.Printf("remote access: new access key made")
-	writeJSON(w, map[string]any{"remoteKey": FormatKey(k)})
+	for _, r := range k {
+		if !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9') {
+			return "", "The access key can only have letters and digits."
+		}
+	}
+	return k, ""
+}
+
+// lockedOut: the addresses shut out now.
+func lockedOut() []string {
+	keyFails.Lock()
+	defer keyFails.Unlock()
+	var out []string
+	now := time.Now()
+	for ip, f := range keyFails.m {
+		if now.Before(f.until) {
+			out = append(out, ip)
+		}
+	}
+	return out
+}
+
+// POST /admin/api/remote/unlock: let every shut-out address try again now.
+func (s *Server) adRemoteUnlock(w http.ResponseWriter, r *http.Request) {
+	keyFails.Lock()
+	n := len(keyFails.m)
+	keyFails.m = map[string]*failRec{}
+	keyFails.Unlock()
+	if n > 0 {
+		log.Printf("remote access: lockouts cleared")
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

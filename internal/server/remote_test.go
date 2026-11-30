@@ -71,3 +71,26 @@ func TestRemoteGate(t *testing.T) {
 		t.Errorf("after %d wrong keys: %d", maxKeyFails, c)
 	}
 }
+
+func TestCheckKeyAndUnlock(t *testing.T) {
+	for k, ok := range map[string]bool{"Pizza Night 77": true, "abc12": false, "hello!world": false, "my-dog-rex": true} {
+		if _, msg := CheckKey(k); (msg == "") != ok {
+			t.Errorf("CheckKey(%q): %q", k, msg)
+		}
+	}
+	on := gateFor(t, true, "pizzanight77")
+	if c := status(on, "203.0.113.50:1", "/api/libraries?key=PIZZA-night77", nil); c != 200 {
+		t.Errorf("own key typed differently: %d", c)
+	}
+	for i := 0; i < maxKeyFails; i++ {
+		status(on, "203.0.113.60:1", "/api/libraries?key=nopenope", nil)
+	}
+	if len(lockedOut()) == 0 {
+		t.Fatal("not locked out")
+	}
+	s := &Server{}
+	s.adRemoteUnlock(httptest.NewRecorder(), httptest.NewRequest("POST", "/", nil))
+	if c := status(on, "203.0.113.60:1", "/api/libraries?key=pizzanight77", nil); c != 200 {
+		t.Errorf("after unlock: %d", c)
+	}
+}
