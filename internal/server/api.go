@@ -64,6 +64,7 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("GET /api/items/{id}/websubs", s.apiWebSubs)
 	m.HandleFunc("GET /api/items/{id}/websubs/{n}", s.apiWebSub)
 	m.HandleFunc("GET /api/web/{sid}/alt.pcm", s.apiWebAltPCM)
+	m.HandleFunc("GET /api/mirror/sound.pcm", s.apiMirrorSound) // this computer's FFmpeg only
 	// ---- the setup page ----
 	s.adminRoutes(m)
 	return logRequests(s.remoteGate(m))
@@ -90,6 +91,7 @@ type Entry struct {
 	Size     int64  `json:"size,omitempty"`
 	Super    bool   `json:"super,omitempty"`
 	Format   string `json:"fmt,omitempty"`      // the file's container: "MOFLEX", "MP4", "MKV", ...
+	Live     bool   `json:"live,omitempty"`     // mirroring: no end, no seeking, no resume point
 	Kind     string `json:"kind,omitempty"`     // movies: "movie", "short", "musicvideo"
 	Added    int64  `json:"added,omitempty"`    // unix time first found
 	Episodes int    `json:"episodes,omitempty"` // shows/seasons: how many; groups: how many extras
@@ -314,6 +316,11 @@ func (s *Server) apiLibraries(w http.ResponseWriter, r *http.Request) {
 		x.Shows = len(shows)
 		out = append(out, x)
 	}
+	if s.mirrorOK(r) {
+		if n := len(s.mirrorEntries()); n > 0 {
+			out = append(out, L{ID: mirrorLib, Name: "Mirroring", Movies: n})
+		}
+	}
 	writeJSON(w, out)
 }
 
@@ -337,6 +344,10 @@ func pageOf[T any](r *http.Request, all []T) (int, []T) {
 // A library: its movies and its shows, together, by title.
 func (s *Server) apiLibrary(w http.ResponseWriter, r *http.Request) {
 	id, client := r.PathValue("id"), clientID(r)
+	if id == mirrorLib {
+		s.apiMirrorList(w, r)
+		return
+	}
 	s.Store.RLock()
 	defer s.Store.RUnlock()
 	if s.Store.Lib(id) == nil {
@@ -571,6 +582,10 @@ func (s *Server) item(w http.ResponseWriter, r *http.Request) *library.Item {
 }
 
 func (s *Server) apiItem(w http.ResponseWriter, r *http.Request) {
+	if isMirror(r.PathValue("id")) {
+		s.apiMirrorItem(w, r)
+		return
+	}
 	if s.Media.Available() {
 		if _, m, _ := s.mediaOf(r.PathValue("id")); m != nil { // tracks for the page; subtitles readied
 			go s.prefetchSubs(r.PathValue("id"))
@@ -654,6 +669,10 @@ func (s *Server) apiFile(w http.ResponseWriter, r *http.Request) {
 // Where a console is in a video: ?pos=ms&dur=ms&state=playing|paused|stopped. Within the last
 // tenth (or two minutes) of the video, stopping marks it watched and clears the resume point.
 func (s *Server) apiProgress(w http.ResponseWriter, r *http.Request) {
+	if isMirror(r.PathValue("id")) { // live: nothing to resume
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	q := r.URL.Query()
 	pos, _ := strconv.ParseInt(q.Get("pos"), 10, 64)
 	dur, _ := strconv.ParseInt(q.Get("dur"), 10, 64)
@@ -688,6 +707,10 @@ func (s *Server) apiProgress(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) apiWatched(w http.ResponseWriter, r *http.Request) {
+	if isMirror(r.PathValue("id")) {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	on := r.URL.Query().Get("on") != "0"
 	client := clientID(r)
 	s.Store.Lock()

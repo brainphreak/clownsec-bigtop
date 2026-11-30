@@ -24,6 +24,7 @@ type Job struct {
 	Burn    int   // ffmpeg stream index of a subtitle to burn into the picture (-1 = none)
 	Kbps    int   // video bitrate (0 = the default for the size)
 	DurMs   int64 // stop after this much video (0 = to the end); the speed test
+	Live    *Capture // mirroring: read this live source instead of Path (Media describes it)
 }
 
 // Size is the frame the 3DS gets: the source's shape (its pixel aspect applied), shrunk to fit
@@ -71,23 +72,6 @@ func Args(j Job) []string {
 			kbps = 2000
 		}
 	}
-	a := []string{"-hide_banner", "-nostdin", "-v", "error"}
-	if j.StartMs > 0 {
-		a = append(a, "-ss", fmt.Sprintf("%.3f", float64(j.StartMs)/1000))
-	}
-	a = append(a, "-i", j.Path)
-
-	var chain []string
-	if m.Interl {
-		chain = append(chain, "yadif")
-	}
-	chain = append(chain, fmt.Sprintf("scale=%d:%d", w, h), "setsar=1", "format=yuv420p")
-	if j.Burn >= 0 { // the picture subtitle goes on at full size, before the shrink
-		a = append(a, "-filter_complex", fmt.Sprintf("[0:%d][0:%d]overlay=(W-w)/2:H-h,%s[v]",
-			m.Video, j.Burn, strings.Join(chain, ",")), "-map", "[v]")
-	} else {
-		a = append(a, "-map", fmt.Sprintf("0:%d", m.Video), "-vf", strings.Join(chain, ","))
-	}
 	audio := j.Audio
 	if audio < 0 && len(m.Audio) > 0 {
 		audio = m.Audio[0].Index
@@ -98,14 +82,33 @@ func Args(j Job) []string {
 			}
 		}
 	}
-	if audio >= 0 {
-		a = append(a, "-map", fmt.Sprintf("0:%d", audio))
+	a := []string{"-hide_banner", "-nostdin", "-v", "error"}
+	in, vsel, asel := srcIn(j, 0, true, true, audio)
+	a = append(a, in...)
+
+	var chain []string
+	if m.Interl {
+		chain = append(chain, "yadif")
+	}
+	chain = append(chain, fmt.Sprintf("scale=%d:%d", w, h), "setsar=1", "format=yuv420p")
+	if j.Burn >= 0 { // the picture subtitle goes on at full size, before the shrink
+		a = append(a, "-filter_complex", fmt.Sprintf("[0:%d][0:%d]overlay=(W-w)/2:H-h,%s[v]",
+			m.Video, j.Burn, strings.Join(chain, ",")), "-map", "[v]")
+	} else {
+		a = append(a, "-map", vsel, "-vf", strings.Join(chain, ","))
+	}
+	if asel != "" {
+		a = append(a, "-map", asel)
 	}
 	a = append(a, "-sn", "-dn",
 		"-c:v", "libx264", "-preset", "veryfast", "-profile:v", "high", "-level", "4.0",
 		"-b:v", fmt.Sprintf("%dk", kbps), "-maxrate", fmt.Sprintf("%dk", kbps*3/2),
 		"-bufsize", fmt.Sprintf("%dk", kbps*2), "-g", "48")
-	if audio >= 0 {
+	if j.Live != nil { // mirroring: no B-frames or look-ahead holding pictures back
+		a = append(a, "-tune", "zerolatency")
+	}
+	a = append(a, liveOut(j)...)
+	if asel != "" {
 		// stereo: a 5.1 track otherwise comes out as 6-channel AAC, which the 3DS plays as silence
 		a = append(a, "-c:a", "aac", "-ac", "2", "-ar", "48000", "-b:a", "128k")
 	}

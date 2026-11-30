@@ -896,6 +896,11 @@ function settingsDialog() {
     <label><input type="checkbox" id="sremoteon" style="width:auto" ${state.remoteOn ? 'checked' : ''}>
       Allow watching from outside the home (remote access)</label>
     <div class="hint" id="sremotehint">${remoteHint(state)}</div>
+    <label><input type="checkbox" id="smirror" style="width:auto" ${state.mirrorOn ? 'checked' : ''}>
+      Mirroring: show this computer's screen on a 3DS</label>
+    <div class="hint">On: the 3DS lists <b>Mirroring</b> next to your libraries, with each screen in 2D, in 3D
+      (2D to 3D, when it's set up), or as side-by-side 3D for a 3D video player or a game drawn side by side.
+      Only devices at home see it, never remote access. ${state.screens ? '' : '<b>No screen found on this computer.</b>'}</div>
     <p class="hint">Version ${esc(state.version)} · <a href="#" id="updcheck" style="color:var(--accent2)">check for updates</a>
       <span id="updres"></span></p>
     <p class="hint">FFmpeg (MP4/MKV/AVI): ${state.ffmpeg && state.ffmpeg.found ? esc(state.ffmpeg.version || 'found') + ' · ' + esc(state.ffmpeg.ffmpeg) : 'not found'}</p>
@@ -976,7 +981,7 @@ function settingsDialog() {
   $('#refresh').onclick = async ev => { ev.preventDefault(); await api('POST', '/admin/api/scan?refresh=1'); close(); poll(); };
   $('#xsave').onclick = async () => {
     const k = $('#stmdbkey').value.trim();
-    const body = { name: $('#sname').value, allowRemoteAdmin: $('#sremote').checked, remoteOn: $('#sremoteon').checked, encodeMode: $('#smode').value, tmdbOn: $('#stmdb').checked };
+    const body = { name: $('#sname').value, allowRemoteAdmin: $('#sremote').checked, remoteOn: $('#sremoteon').checked, mirrorOn: $('#smirror').checked, encodeMode: $('#smode').value, tmdbOn: $('#stmdb').checked };
     if ($('#sremoteon').checked && $('#srkey')) body.remoteKey = $('#srkey').value;
     if (k) body.tmdbKey = k.toLowerCase() === 'none' ? '' : k; // empty: keep what is set
     try { await api('PUT', '/admin/api/settings', body); close(); refresh(); }

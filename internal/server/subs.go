@@ -87,6 +87,10 @@ func (s *Server) itemPath(id string) string {
 }
 
 func (s *Server) apiSubs(w http.ResponseWriter, r *http.Request) {
+	if isMirror(r.PathValue("id")) {
+		writeJSON(w, []any{})
+		return
+	}
 	p := s.itemPath(r.PathValue("id"))
 	if p == "" {
 		http.NotFound(w, r)

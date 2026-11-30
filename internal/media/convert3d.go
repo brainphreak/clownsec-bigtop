@@ -65,10 +65,8 @@ func (t *Tool) Transcode3D(ctx context.Context, j Job, moflex bool, q int, newCo
 	defer cancel()
 	// 1. decode
 	da := []string{"-hide_banner", "-nostdin", "-v", "error"}
-	if j.StartMs > 0 {
-		da = append(da, "-ss", fmt.Sprintf("%.3f", float64(j.StartMs)/1000))
-	}
-	da = append(da, "-i", j.Path)
+	din, dvsel, _ := srcIn(j, 0, true, false, -1)
+	da = append(da, din...)
 	var chain []string
 	if m.Interl {
 		chain = append(chain, "yadif")
@@ -78,7 +76,7 @@ func (t *Tool) Transcode3D(ctx context.Context, j Job, moflex bool, q int, newCo
 		da = append(da, "-filter_complex", fmt.Sprintf("[0:%d][0:%d]overlay=(W-w)/2:H-h,%s[v]",
 			m.Video, j.Burn, strings.Join(chain, ",")), "-map", "[v]")
 	} else {
-		da = append(da, "-map", fmt.Sprintf("0:%d", m.Video), "-vf", strings.Join(chain, ","))
+		da = append(da, "-map", dvsel, "-vf", strings.Join(chain, ","))
 	}
 	if j.DurMs > 0 {
 		da = append(da, "-t", fmt.Sprintf("%.3f", float64(j.DurMs)/1000))
@@ -98,11 +96,11 @@ func (t *Tool) Transcode3D(ctx context.Context, j Job, moflex bool, q int, newCo
 	ea := []string{"-hide_banner", "-nostdin", "-v", "error",
 		"-f", "rawvideo", "-pix_fmt", "rgb24", "-s", fmt.Sprintf("%dx%d", sbsW, sbsH),
 		"-framerate", fmt.Sprintf("%d/%d", num, den), "-i", "pipe:0"}
-	if j.StartMs > 0 {
-		ea = append(ea, "-ss", fmt.Sprintf("%.3f", float64(j.StartMs)/1000))
-	}
-	ea = append(ea, "-i", j.Path)
 	audio := pickAudio(j)
+	ein0, _, asel := srcIn(j, 1, false, true, audio)
+	if j.Live == nil || asel != "" { // a file is opened for its sound; a live source only if it has some
+		ea = append(ea, ein0...)
+	}
 	var cmdEnv []string
 	if moflex {
 		// the eyes interleaved L,R,L,R at twice the rate: the moflex 3D layout (as for a full SBS file)
@@ -111,8 +109,8 @@ func (t *Tool) Transcode3D(ctx context.Context, j Job, moflex bool, q int, newCo
 			"[r0]crop=400:240:400:0,format=yuv420p,%s,setpts=2*N+1[r];[l][r]interleave=nb_inputs=2[v]", tb, tb)
 		ea = append(ea, "-filter_complex", fc, "-map", "[v]", "-r", fmt.Sprintf("%d/%d", 2*num, den),
 			"-mo_layout", "0", "-mo_interleave_input_double_rate", "1")
-		if audio >= 0 {
-			ea = append(ea, "-map", fmt.Sprintf("1:%d", audio))
+		if asel != "" {
+			ea = append(ea, "-map", asel)
 		}
 		if q < 12 || q > 59 {
 			q = MoflexQ
@@ -120,9 +118,10 @@ func (t *Tool) Transcode3D(ctx context.Context, j Job, moflex bool, q int, newCo
 		ea = append(ea, "-sn", "-dn", "-c:v", "mobiclip", "-mobiclip", "1",
 			"-qp", fmt.Sprint(12+(q-12)%6), "-mobi_qyx", fmt.Sprint((q-12)/6),
 			"-preset", "medium", "-me_method", "hex", "-g", "240", "-keyint_min", "48")
-		if audio >= 0 {
+		if asel != "" {
 			ea = append(ea, "-c:a", "pcm_s16le", "-ar", "44100", "-ac", "2", "-mo_audio", "adpcm")
 		}
+		ea = append(ea, liveOut(j)...)
 		ea = append(ea, "-shortest", "-mo_live", "1", "-f", "moflex", "pipe:1")
 		cmdEnv = append(os.Environ(), moflexEnv...)
 		if t.FastMoflex() {
@@ -138,14 +137,18 @@ func (t *Tool) Transcode3D(ctx context.Context, j Job, moflex bool, q int, newCo
 			kbps = 1600 // 800x240 of two eyes
 		}
 		ea = append(ea, "-map", "0:v")
-		if audio >= 0 {
-			ea = append(ea, "-map", fmt.Sprintf("1:%d", audio))
+		if asel != "" {
+			ea = append(ea, "-map", asel)
 		}
 		ea = append(ea, "-sn", "-dn", "-vf", "format=yuv420p",
 			"-c:v", "libx264", "-preset", "veryfast", "-profile:v", "high", "-level", "4.0",
 			"-b:v", fmt.Sprintf("%dk", kbps), "-maxrate", fmt.Sprintf("%dk", kbps*3/2),
 			"-bufsize", fmt.Sprintf("%dk", kbps*2), "-g", "48")
-		if audio >= 0 {
+		if j.Live != nil {
+			ea = append(ea, "-tune", "zerolatency")
+		}
+		ea = append(ea, liveOut(j)...)
+		if asel != "" {
 			ea = append(ea, "-c:a", "aac", "-ac", "2", "-ar", "48000", "-b:a", "128k")
 		}
 		ea = append(ea, "-shortest", "-f", "mpegts", "-muxdelay", "0", "pipe:1")

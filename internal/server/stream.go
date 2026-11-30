@@ -156,6 +156,15 @@ func (s *Server) startStream(w http.ResponseWriter, r *http.Request) (media.Job,
 		http.Error(w, "FFmpeg isn't installed on the Big Top computer", http.StatusServiceUnavailable)
 		return j, nil, nil
 	}
+	q := r.URL.Query()
+	if isMirror(r.PathValue("id")) {
+		f, _ := strconv.Atoi(q.Get("fmt"))
+		lj, ok := s.mirrorJob(w, r, f != 0)
+		if !ok {
+			return j, nil, nil
+		}
+		return s.claimStream(r, lj)
+	}
 	_, m, path := s.mediaOf(r.PathValue("id"))
 	if path == "" {
 		http.NotFound(w, r)
@@ -165,7 +174,6 @@ func (s *Server) startStream(w http.ResponseWriter, r *http.Request) (media.Job,
 		http.Error(w, "Big Top can't read this file", http.StatusUnsupportedMediaType)
 		return j, nil, nil
 	}
-	q := r.URL.Query()
 	ts := q.Get("t")
 	if ts == "" {
 		ts = q.Get("at")
@@ -184,7 +192,11 @@ func (s *Server) startStream(w http.ResponseWriter, r *http.Request) (media.Job,
 	if j.StartMs < 0 || (m.DurMs > 0 && j.StartMs >= m.DurMs) {
 		j.StartMs = 0
 	}
+	return s.claimStream(r, j)
+}
 
+// claimStream: this console's turn to run j (a stream it already has going stops).
+func (s *Server) claimStream(r *http.Request, j media.Job) (media.Job, context.Context, func()) {
 	client := clientID(r)
 	ctx, cancel := context.WithCancel(r.Context())
 	tok := &streamTok{cancel}

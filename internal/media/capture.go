@@ -1,0 +1,116 @@
+package media
+
+import (
+	"fmt"
+
+	"github.com/brainphreak/clownsec-bigtop/internal/library"
+)
+
+// Mirroring: instead of a file, a job can read a live source -- this computer's screen (and its
+// sound) -- through FFmpeg's screen grabbers. The rest of the stream (H.264 for a New 3DS, moflex
+// for an Old 3DS, 2D to 3D) is the same as for a video file.
+
+// Screen is one display that can be mirrored.
+type Screen struct {
+	N       int    `json:"n"`
+	Name    string `json:"name"`
+	X, Y    int    `json:"-"`
+	W       int    `json:"w"`
+	H       int    `json:"h"`
+	Primary bool   `json:"primary,omitempty"`
+}
+
+// Capture is a live input: FFmpeg input arguments for the picture and, optionally, the sound.
+type Capture struct {
+	Video []string // ... "-i", source
+	Audio []string // nil: no sound (unless Muxed)
+	Muxed bool     // the sound is in the Video input (a capture piped from another FFmpeg)
+	Fps   int
+}
+
+// Screens lists the displays this computer has (the first is the main one); nil when it can't tell.
+func Screens() []Screen { return screens() }
+
+// ScreenCapture: the capture of one screen at fps. sound, when not nil, is the FFmpeg input for
+// the computer's sound (on Windows Big Top records it itself); nil = FFmpeg's own, where it has one.
+func (t *Tool) ScreenCapture(s Screen, fps int, sound []string) *Capture {
+	if fps <= 0 {
+		fps = 30
+	}
+	c := &Capture{Fps: fps, Video: t.screenInput(s, fps), Audio: sound}
+	if c.Audio == nil {
+		c.Audio = soundInput()
+	}
+	return c
+}
+
+// LiveMedia: what a capture looks like to the stream code (one picture, maybe one sound).
+func LiveMedia(s Screen, c *Capture) *library.Media {
+	m := &library.Media{Video: 0, W: s.W, H: s.H, FpsNum: c.Fps, FpsDen: 1, Ver: library.ProbeVer}
+	if c.Audio != nil || c.Muxed {
+		m.Audio = []library.Track{{Index: 0, Codec: "pcm", Channels: 2, Default: true}}
+	}
+	return m
+}
+
+// srcIn: the input arguments for a job's picture and/or sound, the inputs numbered from base, and
+// the selectors -map and filters use for them ("0:3"); a == "" when there's no sound.
+func srcIn(j Job, base int, video, sound bool, audio int) (args []string, v, a string) {
+	if c := j.Live; c != nil {
+		n := base
+		if video {
+			args = append(args, c.Video...)
+			v = fmt.Sprintf("%d:v:0", n)
+			if c.Muxed && sound && audio >= 0 {
+				a = fmt.Sprintf("%d:a:0", n)
+			}
+			n++
+		}
+		if sound && !c.Muxed && c.Audio != nil && audio >= 0 {
+			args = append(args, c.Audio...)
+			a = fmt.Sprintf("%d:a:0", n)
+		}
+		return
+	}
+	if j.StartMs > 0 {
+		args = append(args, "-ss", fmt.Sprintf("%.3f", float64(j.StartMs)/1000))
+	}
+	args = append(args, "-i", j.Path)
+	v = fmt.Sprintf("%d:%d", base, j.Media.Video)
+	if sound && audio >= 0 {
+		a = fmt.Sprintf("%d:%d", base, audio)
+	}
+	return
+}
+
+// liveOut: output options for a live job -- no waiting to fill buffers.
+func liveOut(j Job) []string {
+	if j.Live == nil {
+		return nil
+	}
+	return []string{"-fflags", "+nobuffer+flush_packets", "-flush_packets", "1"}
+}
+
+// ordered: the main screen first, then left to right; numbered from 0.
+func ordered(in []Screen) []Screen {
+	out := make([]Screen, 0, len(in))
+	for _, s := range in {
+		if s.Primary {
+			out = append(out, s)
+		}
+	}
+	for _, s := range in {
+		if !s.Primary {
+			out = append(out, s)
+		}
+	}
+	for i := 1; i < len(out); i++ { // left to right after the main one
+		for k := i; k > 1 && out[k].X < out[k-1].X; k-- {
+			out[k], out[k-1] = out[k-1], out[k]
+		}
+	}
+	for i := range out {
+		out[i].N = i
+	}
+	return out
+}

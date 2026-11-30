@@ -150,6 +150,7 @@ func (s *Server) adState(w http.ResponseWriter, r *http.Request) {
 		"update": s.Updater.Status(), "ffmpeg": s.Media.Status(), "setupDone": c.SetupDone, "depth3d": c.Depth3D,
 		"tmdbOn": !c.TMDBOff, "tmdbOwnKey": c.TMDBKey != "", // the key itself never leaves Big Top
 		"remoteOn": c.RemoteOn, "remoteKey": c.RemoteKey, "remoteLocked": len(lockedOut()),
+		"mirrorOn": c.MirrorOn, "screens": len(media.Screens()),
 	})
 }
 
@@ -216,6 +217,7 @@ func (s *Server) adSettings(w http.ResponseWriter, r *http.Request) {
 		TMDBKey          *string `json:"tmdbKey"` // "" = through clownsec.com again
 		RemoteOn         *bool   `json:"remoteOn"`
 		RemoteKey        *string `json:"remoteKey"` // the user's own; "" = a random one
+		MirrorOn         *bool   `json:"mirrorOn"`
 	}
 	if err := readJSON(r, &in); err != nil {
 		bad(w, err.Error())
@@ -255,6 +257,9 @@ func (s *Server) adSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		if key != "" {
 			c.RemoteKey = key
+		}
+		if in.MirrorOn != nil {
+			c.MirrorOn = *in.MirrorOn
 		}
 		if in.RemoteOn != nil {
 			if c.RemoteOn && c.RemoteKey == "" {

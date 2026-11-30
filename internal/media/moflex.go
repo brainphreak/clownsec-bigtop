@@ -128,12 +128,20 @@ func MoflexArgs(j Job, layout string, q int) []string {
 	}
 	stereo := layout == "hsbs" || layout == "fsbs"
 
-	a := []string{"-hide_banner", "-nostdin", "-v", "error"}
-	if j.StartMs > 0 {
-		a = append(a, "-ss", fmt.Sprintf("%.3f", float64(j.StartMs)/1000))
+	audio := j.Audio
+	if audio < 0 && len(m.Audio) > 0 {
+		audio = m.Audio[0].Index
+		for _, t := range m.Audio {
+			if t.Default {
+				audio = t.Index
+				break
+			}
+		}
 	}
-	a = append(a, "-i", j.Path)
-	src := fmt.Sprintf("[0:%d]", m.Video)
+	a := []string{"-hide_banner", "-nostdin", "-v", "error"}
+	in, vsel, asel := srcIn(j, 0, true, true, audio)
+	a = append(a, in...)
+	src := "[" + vsel + "]"
 	var fc string
 	if j.Burn >= 0 && !stereo { // a picture subtitle goes on at full size, before the shrink
 		fc = fmt.Sprintf("[0:%d][0:%d]overlay=(W-w)/2:H-h,", m.Video, j.Burn)
@@ -156,24 +164,15 @@ func MoflexArgs(j Job, layout string, q int) []string {
 		a = append(a, "-filter_complex", fc, "-map", "[v]", "-r", fmt.Sprintf("%d/%d", 2*num, den),
 			"-mo_layout", "0", "-mo_interleave_input_double_rate", "1")
 	}
-	audio := j.Audio
-	if audio < 0 && len(m.Audio) > 0 {
-		audio = m.Audio[0].Index
-		for _, t := range m.Audio {
-			if t.Default {
-				audio = t.Index
-				break
-			}
-		}
+	if asel != "" {
+		a = append(a, "-map", asel)
 	}
-	if audio >= 0 {
-		a = append(a, "-map", fmt.Sprintf("0:%d", audio))
-	}
+	a = append(a, liveOut(j)...)
 	a = append(a, "-sn", "-dn",
 		"-c:v", "mobiclip", "-mobiclip", "1",
 		"-qp", fmt.Sprint(12+(q-12)%6), "-mobi_qyx", fmt.Sprint((q-12)/6),
 		"-preset", "medium", "-me_method", "hex", "-g", "240", "-keyint_min", "48")
-	if audio >= 0 {
+	if asel != "" {
 		a = append(a, "-c:a", "pcm_s16le", "-ar", "44100", "-ac", "2", "-mo_audio", "adpcm")
 	}
 	if j.DurMs > 0 {
@@ -245,6 +244,37 @@ func (t *Tool) transcodeMoflex(ctx context.Context, j Job, layout string, q int,
 	if enc == "" {
 		return errors.New("the moflex encoder isn't installed")
 	}
+	var capt *exec.Cmd
+	var captErr bytes.Buffer
+	if j.Live != nil {
+		// mirroring: the encoder has no screen grabbers -- this computer's FFmpeg captures, and hands
+		// it raw pictures (already small) and PCM through a pipe
+		ff, _ := t.Paths()
+		if ff == "" {
+			return errors.New("ffmpeg not found")
+		}
+		bw, bh := 400, 240
+		if layout == "hsbs" || layout == "fsbs" {
+			bw, bh = 800, 480
+		}
+		pa := []string{"-hide_banner", "-nostdin", "-v", "error"}
+		pa = append(pa, j.Live.Video...)
+		pa = append(pa, j.Live.Audio...)
+		pa = append(pa, "-map", "0:v:0", "-vf", fmt.Sprintf("scale=%d:%d:force_original_aspect_ratio=decrease:force_divisible_by=2,format=yuv420p", bw, bh))
+		muxed := j.Live.Audio != nil
+		if muxed {
+			pa = append(pa, "-map", "1:a:0", "-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2")
+		}
+		pa = append(pa, "-c:v", "rawvideo", "-fflags", "+nobuffer+flush_packets", "-flush_packets", "1", "-f", "nut", "pipe:1")
+		capt = exec.CommandContext(ctx, ff, pa...)
+		hideWindow(capt)
+		playbackPriority(capt)
+		capt.Stderr = &limited{&captErr, 4096}
+		capt.WaitDelay = 3 * time.Second
+		lj := *j.Live
+		lj.Video, lj.Audio, lj.Muxed = []string{"-thread_queue_size", "64", "-f", "nut", "-i", "pipe:0"}, nil, muxed
+		j.Live = &lj
+	}
 	cmd := exec.CommandContext(ctx, enc, MoflexArgs(j, layout, q)...)
 	hideWindow(cmd)
 	playbackPriority(cmd)
@@ -266,9 +296,23 @@ func (t *Tool) transcodeMoflex(ctx context.Context, j Job, layout string, q int,
 	var stderr bytes.Buffer
 	cmd.Stderr = &limited{&stderr, 4096}
 	cmd.WaitDelay = 3 * time.Second
+	if capt != nil {
+		pipe, perr := capt.StdoutPipe()
+		if perr != nil {
+			return perr
+		}
+		cmd.Stdin = pipe
+		if err := capt.Start(); err != nil {
+			return err
+		}
+		defer func() { capt.Process.Kill(); capt.Wait() }()
+	}
 	err := cmd.Run()
 	if ctx.Err() != nil {
 		return nil // stopped on purpose
+	}
+	if capt != nil && captErr.Len() > 0 {
+		return fmt.Errorf("screen capture: %s", strings.TrimSpace(captErr.String()))
 	}
 	if err != nil && stderr.Len() > 0 {
 		return fmt.Errorf("%v: %s", err, strings.TrimSpace(stderr.String()))

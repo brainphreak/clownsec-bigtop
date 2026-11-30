@@ -50,6 +50,8 @@ type Config struct {
 	// Remote access: devices outside the home network may watch, with RemoteKey (internal/server/remote.go)
 	RemoteOn  bool   `json:"remoteOn,omitempty"`
 	RemoteKey string `json:"remoteKey,omitempty"`
+	// Mirroring: this computer's screen as a live video on the 3DS (internal/server/mirror.go)
+	MirrorOn bool `json:"mirrorOn,omitempty"`
 }
 
 // Depth3DMin: a converted stream must be made this much faster than it plays to be offered.
@@ -195,5 +197,5 @@ func (c *Config) Snapshot() Config {
 		Depth3D: c.Depth3D, Depth3DFps: c.Depth3DFps, Depth3DOld: c.Depth3DOld, Depth3DNew: c.Depth3DNew,
 		Depth3DWeb: c.Depth3DWeb, Depth3DWebSpd: c.Depth3DWebSpd,
 		SetupDone: c.SetupDone, TMDBOff: c.TMDBOff, TMDBKey: c.TMDBKey,
-		RemoteOn: c.RemoteOn, RemoteKey: c.RemoteKey}
+		RemoteOn: c.RemoteOn, RemoteKey: c.RemoteKey, MirrorOn: c.MirrorOn}
 }
