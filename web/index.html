@@ -829,6 +829,9 @@ function showDialog(sid) {
           <div style="max-width:110px">${field('syear', 'Year', e.year || '', d.year, 'number')}</div></div>
         <label for="ssum">Summary</label><textarea id="ssum" placeholder="${esc(d.summary)}">${esc(e.summary)}</textarea>
         ${field('sgen', 'Genres', e.genres, d.genres)}
+        <label>Not the right show, or no details? Find it in the Clownsec catalog or on TMDB (a title, or an IMDb id like tt0903747)</label>
+        <div class="row"><input id="scq" placeholder="Title, Title (2008), or tt0903747…" value="${esc(sh.info.title)}"><button id="scgo" style="flex:none">Search</button></div>
+        <div id="scres"></div>
         <div class="hint">To move an episode to another show, edit the episode's Show field.</div>
       </div>
     </div>
@@ -848,6 +851,21 @@ function showDialog(sid) {
     catch (x) { $('#serr').textContent = x.message; }
   };
   document.querySelectorAll('[data-ep]').forEach(b => b.onclick = () => itemDialog(b.dataset.ep));
+  const search = async () => {
+    $('#scres').innerHTML = '<div class="hint">Searching…</div>';
+    try {
+      const r = await api('GET', '/admin/api/catalog?tv=1&q=' + encodeURIComponent($('#scq').value));
+      $('#scres').innerHTML = `<div class="picker">${r.map(c => `<div data-c="${esc(c.id)}"><img src="${esc(c.art)}" alt="" loading="lazy">
+        <span>${esc(c.title)} (${c.year || '?'})${c.id.startsWith('tmdb:') ? ' · TMDB' : ''}</span></div>`).join('') || '<div>No show by that name in the catalog or on TMDB.</div>'}</div>`;
+      $('#scres').querySelectorAll('[data-c]').forEach(el => el.onclick = async () => {
+        $('#scres').innerHTML = '<div class="hint">Getting its info…</div>';
+        try { await api('POST', `/admin/api/shows/${sid}/match?catalog=` + encodeURIComponent(el.dataset.c)); bust = Date.now(); await loadLib(); showDialog(sid); }
+        catch (x) { $('#serr').textContent = x.message; $('#scres').innerHTML = ''; }
+      });
+    } catch (x) { $('#scres').innerHTML = ''; $('#serr').textContent = x.message; }
+  };
+  $('#scgo').onclick = search;
+  $('#scq').onkeydown = ev => { if (ev.key === 'Enter') search(); };
 }
 
 // what Auto is doing, in words

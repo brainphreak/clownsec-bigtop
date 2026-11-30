@@ -50,6 +50,7 @@ func (s *Server) adminRoutes(m *http.ServeMux) {
 	a("POST /admin/api/items/{id}/match", s.adMatchItem)
 	a("PUT /admin/api/shows/{id}", s.adEditShow)
 	a("POST /admin/api/shows/{id}/poster", s.adShowPoster)
+	a("POST /admin/api/shows/{id}/match", s.adMatchShow)
 	a("GET /admin/api/catalog", s.adCatalogSearch)
 	a("POST /admin/api/update/check", s.adUpdateCheck)
 	a("POST /admin/api/update", s.adUpdate)
@@ -835,9 +836,13 @@ func (s *Server) adCatalogSearch(w http.ResponseWriter, r *http.Request) {
 		Art   string `json:"art"`
 	}
 	q := r.URL.Query().Get("q")
+	tvOnly := r.URL.Query().Get("tv") == "1" // the show dialog: shows only
 	out := []C{}
 	if tmdb.IMDbID(q) == "" {
 		for _, e := range s.Catalog.Search(q, 30) {
+			if tvOnly && e.Type != "tvshow" {
+				continue
+			}
 			out = append(out, C{e.ID, e.Title, e.Year, e.Type, e.ArtURL()})
 		}
 	}
@@ -851,6 +856,8 @@ func (s *Server) adCatalogSearch(w http.ResponseWriter, r *http.Request) {
 			t, art := "movie", ""
 			if h.TV {
 				t = "tvshow"
+			} else if tvOnly {
+				continue
 			}
 			if h.Poster != "" {
 				art = "https://image.tmdb.org/t/p/w154" + h.Poster
@@ -886,4 +893,74 @@ func (s *Server) adFFmpegDownload(w http.ResponseWriter, r *http.Request) {
 		}
 	}()
 	w.WriteHeader(http.StatusAccepted)
+}
+
+// POST /admin/api/shows/{id}/match?catalog=<catalog id | tmdb:tvshow:N>: the show is this one --
+// its title, year, summary and genres become the show's edits (the episodes stay grouped as they
+// are), its poster the show's.
+func (s *Server) adMatchShow(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	pick := r.URL.Query().Get("catalog")
+	var ed library.Info
+	var poster []byte
+	var tm *library.ShowTMDB
+	catID := ""
+	if m := reTmdbPick.FindStringSubmatch(pick); m != nil {
+		c := s.Scanner.TMDB()
+		if c == nil {
+			bad(w, "TMDB lookups are turned off in Settings.")
+			return
+		}
+		n, _ := strconv.Atoi(m[2])
+		info, err := c.Details(n, true)
+		if err != nil {
+			bad(w, "TMDB: "+err.Error())
+			return
+		}
+		ed = library.Info{Title: info.Title, Year: info.Year, Summary: info.Overview, Genres: strings.Join(info.Genres, ", ")}
+		tm = &library.ShowTMDB{ID: n, Year: info.Year, Summary: info.Overview, Genres: ed.Genres}
+		if info.Poster != "" {
+			poster, _ = c.Poster(info.Poster)
+		}
+	} else {
+		e := s.Catalog.ByID(pick)
+		if e == nil {
+			bad(w, "No such catalog entry.")
+			return
+		}
+		ed = library.Info{Title: e.Title, Year: e.Year, Summary: e.Description, Genres: strings.Join(e.Genres, ", ")}
+		catID = e.ID
+		if art := e.ArtURL(); art != "" {
+			if b, err := catalog.Fetch(art); err == nil {
+				poster = b
+			} else {
+				log.Printf("show match poster: %v", err)
+			}
+		}
+	}
+	var fn string
+	if len(poster) > 0 {
+		fn, _ = s.Posters.SaveBytes("show-"+id, poster)
+	}
+	s.Store.Lock()
+	sh := s.Store.DB.Shows[id]
+	if sh != nil {
+		sh.Edit = ed
+		if tm != nil {
+			sh.TMDB, sh.TmdbVer = tm, library.TmdbVer
+		}
+		if catID != "" {
+			sh.Catalog = catID
+		}
+		if fn != "" {
+			sh.Poster, sh.PosterBy = fn, "user"
+		}
+	}
+	s.Store.Unlock()
+	if sh == nil {
+		http.NotFound(w, r)
+		return
+	}
+	s.Store.Dirty()
+	w.WriteHeader(http.StatusNoContent)
 }
