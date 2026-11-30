@@ -475,8 +475,9 @@ func (sc *Scanner) identify(it *library.Item, lib *library.Library) {
 				det.Runtime = int((m.DurMs + 30000) / 60000)
 			}
 			// a double-wide frame is full side-by-side by its shape alone, whatever the name says
-			// (the player's rule: two 16:9 halves are 3.55:1, normal films top out near 2.4:1)
-			if m.W > 0 && m.H > 0 && m.W*10 > m.H*27 {
+			// (the player's rule: two 16:9 halves are 3.55:1; the widest films are 2.76:1 --
+			// Ultra Panavision, "The Hateful Eight", "Dust Bunny" -- so the line is 3:1, not 2.7)
+			if m.W > 0 && m.H > 0 && m.W*10 > m.H*30 {
 				det.Is3D = "fsbs"
 			}
 		} else {

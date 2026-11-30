@@ -161,7 +161,7 @@ type Media struct {
 
 // Rules3DVer: bump when the 3D rules change (name tags, the frame's shape), so files identified
 // before are identified once more on the next scan.
-const Rules3DVer = 1
+const Rules3DVer = 2 // 2: a frame is double-wide over 3:1, not 2.7:1 (2.76:1 films were taken for 3D)
 
 // ProbeVer: bump when Probe records something new, so entries from before are probed again.
 const ProbeVer = 1
