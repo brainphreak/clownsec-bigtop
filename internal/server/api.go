@@ -74,33 +74,36 @@ func (s *Server) Handler() http.Handler {
 
 // Entry is one row of a list: a movie, a show, or an episode. Kept flat and small -- a 3DS parses it.
 type Entry struct {
-	Type     string `json:"type"` // "movie", "show", "episode", "group" (a film with extras)
-	ID       string `json:"id"`
-	Title    string `json:"title"`
-	Year     int    `json:"year,omitempty"`
-	Summary  string `json:"summary,omitempty"`
-	Genres   string `json:"genres,omitempty"`
-	Runtime  int    `json:"runtime,omitempty"`
-	Is3D     bool   `json:"is3d"`
-	Layout   string `json:"layout,omitempty"` // non-moflex 3D: "hsbs" / "fsbs"
-	Poster   bool   `json:"poster"`
-	Season   int    `json:"season,omitempty"`
-	Episode  int    `json:"episode,omitempty"`
-	Pos      int64  `json:"pos,omitempty"` // resume point, ms
-	Watched  bool   `json:"watched,omitempty"`
-	Size     int64  `json:"size,omitempty"`
-	Super    bool   `json:"super,omitempty"`
-	Format   string `json:"fmt,omitempty"`      // the file's container: "MOFLEX", "MP4", "MKV", ...
-	Live     bool   `json:"live,omitempty"`     // mirroring: no end, no seeking, no resume point
-	Kind     string `json:"kind,omitempty"`     // movies: "movie", "short", "musicvideo"
-	Added    int64  `json:"added,omitempty"`    // unix time first found
-	Episodes int    `json:"episodes,omitempty"` // shows/seasons: how many; groups: how many extras
-	Seen     int    `json:"seen,omitempty"`     // ...and how many watched
-	Audio    string `json:"audio,omitempty"`
-	AltAudio string `json:"altAudio,omitempty"` // every trailer audio track's language, space-separated
-	Subs     string `json:"subs,omitempty"`
-	Versions string `json:"versions,omitempty"` // video versions ("COLOR, B&W"): the main one first
-	File     string `json:"file,omitempty"`
+	Type    string `json:"type"` // "movie", "show", "episode", "group" (a film with extras)
+	ID      string `json:"id"`
+	Title   string `json:"title"`
+	Year    int    `json:"year,omitempty"`
+	Summary string `json:"summary,omitempty"`
+	Genres  string `json:"genres,omitempty"`
+	Runtime int    `json:"runtime,omitempty"`
+	Is3D    bool   `json:"is3d"`
+	Layout  string `json:"layout,omitempty"` // non-moflex 3D: "hsbs" / "fsbs"
+	Poster  bool   `json:"poster"`
+	Season  int    `json:"season,omitempty"`
+	Episode int    `json:"episode,omitempty"`
+	Pos     int64  `json:"pos,omitempty"` // resume point, ms
+	Watched bool   `json:"watched,omitempty"`
+	Size    int64  `json:"size,omitempty"`
+	Super   bool   `json:"super,omitempty"`
+	Format  string `json:"fmt,omitempty"`   // the file's container: "MOFLEX", "MP4", "MKV", ...
+	Live    bool   `json:"live,omitempty"`  // mirroring: no end, no seeking, no resume point
+	Mouse   bool   `json:"mouse,omitempty"` // mirroring: the 3DS can steer this computer's mouse
+	// mirroring: the token the 3DS puts in its input packets (UDP, discovery port; /api/items only)
+	InputToken string `json:"inputToken,omitempty"`
+	Kind       string `json:"kind,omitempty"`     // movies: "movie", "short", "musicvideo"
+	Added      int64  `json:"added,omitempty"`    // unix time first found
+	Episodes   int    `json:"episodes,omitempty"` // shows/seasons: how many; groups: how many extras
+	Seen       int    `json:"seen,omitempty"`     // ...and how many watched
+	Audio      string `json:"audio,omitempty"`
+	AltAudio   string `json:"altAudio,omitempty"` // every trailer audio track's language, space-separated
+	Subs       string `json:"subs,omitempty"`
+	Versions   string `json:"versions,omitempty"` // video versions ("COLOR, B&W"): the main one first
+	File       string `json:"file,omitempty"`
 	// not moflex: the 3DS plays /stream.ts (H.264 + AAC MPEG-TS, New 3DS) instead of /file
 	Stream      bool       `json:"stream,omitempty"`
 	DurMs       int64      `json:"dur,omitempty"`

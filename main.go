@@ -138,7 +138,7 @@ func main() {
 		err := discovery.Serve(config.DiscoveryPort, func() discovery.Answer {
 			c := cfg.Snapshot()
 			return discovery.Answer{Service: "clownsec-bigtop", Name: c.Name, ID: c.ID, Port: c.Port, Version: version}
-		})
+		}, srv.MirrorInput)
 		log.Printf("discovery stopped (the 3DS can still connect by address): %v", err)
 	}()
 

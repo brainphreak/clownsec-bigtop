@@ -57,19 +57,17 @@ func screenTitle(sc media.Screen, all int) string {
 	return t
 }
 
-// mirrorEntries: what the Mirroring library lists.
+// mirrorEntries: what the Mirroring library lists -- one item per screen; the 3DS picks how to show
+// it (2D, 2D to 3D, side-by-side 3D) with the stream's fmt / conv3d, and can switch while it plays.
 func (s *Server) mirrorEntries() []Entry {
 	scr := media.Screens()
 	conv := s.Depth3D != nil && s.Depth3D.Ready()
 	var out []Entry
 	for _, sc := range scr {
-		t := screenTitle(sc, len(scr))
-		out = append(out, Entry{Type: "movie", ID: fmt.Sprintf("%s-%d", mirrorLib, sc.N), Title: t,
-			Summary: "This computer's screen, live, in 2D." + map[bool]string{true: " Choose Play in 3D to have Big Top give it depth as it streams.", false: ""}[conv],
-			Stream:  true, Live: true, Format: "LIVE", Conv3D: conv})
-		out = append(out, Entry{Type: "movie", ID: fmt.Sprintf("%s-%d-sbs", mirrorLib, sc.N), Title: t + " - side-by-side 3D",
-			Summary: "For a picture that is already side by side (a 3D video player, or a game drawn in side-by-side 3D): each half goes to one eye.",
-			Stream:  true, Live: true, Format: "LIVE", Is3D: true, Layout: "hsbs"})
+		out = append(out, Entry{Type: "movie", ID: fmt.Sprintf("%s-%d", mirrorLib, sc.N), Title: screenTitle(sc, len(scr)),
+			Summary: "This computer's screen, live: in 2D, in 3D with 2D to 3D, or side-by-side 3D for a picture that " +
+				"is already side by side (a 3D video player, a game drawn in 3D).",
+			Stream: true, Live: true, Format: "LIVE", Conv3D: conv, Mouse: mouseSupported})
 	}
 	return out
 }
@@ -89,8 +87,14 @@ func (s *Server) apiMirrorItem(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	id := r.PathValue("id")
+	n, _, _ := mirrorItem(id)
 	for _, e := range s.mirrorEntries() {
-		if e.ID == r.PathValue("id") {
+		if e.ID == fmt.Sprintf("%s-%d", mirrorLib, n) {
+			e.ID = id
+			if e.Mouse {
+				e.InputToken = newInputToken() // for the circle-pad mouse, this console's session
+			}
 			writeJSON(w, e)
 			return
 		}
@@ -112,10 +116,16 @@ func (s *Server) mirrorJob(w http.ResponseWriter, r *http.Request, stereo bool) 
 		return j, false
 	}
 	fps := 30
-	if r.URL.Query().Get("conv3d") == "1" && !sbs { // the depth model sets the pace
+	conv := r.URL.Query().Get("conv3d") == "1" && !sbs
+	if conv { // the depth model sets the pace
 		if f := s.Cfg.Snapshot().Depth3DFps; f > 0 && int(f*0.85) < fps {
 			fps = max(12, int(f*0.85))
 		}
+	}
+	// an Old 3DS decodes two pictures per frame in 3D: at 30 a second it falls behind, and a
+	// live picture that falls behind only gets later
+	if strings.HasSuffix(r.URL.Path, ".moflex") && (stereo || sbs || conv) {
+		fps = min(fps, 20)
 	}
 	c := s.Media.ScreenCapture(sc, fps, s.loopbackIn(r))
 	j = media.Job{Path: "screen", Live: c, Media: media.LiveMedia(sc, c), Stereo: stereo || sbs, Audio: -1, Burn: -1}

@@ -20,9 +20,13 @@ type Answer struct {
 	Version string `json:"version"`
 }
 
+// InputPrefix starts a mirroring input packet (the 3DS's circle pad and buttons as a mouse):
+// "BTIN <token> <dx> <dy> <buttons> <wheel>" -- handed to Serve's input func as it came.
+const InputPrefix = "BTIN "
+
 // Serve answers discovery questions until the socket fails. who is called per question so a
-// renamed server answers with its new name.
-func Serve(port int, who func() Answer) error {
+// renamed server answers with its new name; input (may be nil) gets mirroring input packets.
+func Serve(port int, who func() Answer, input func(msg string, from *net.UDPAddr)) error {
 	pc, err := net.ListenUDP("udp4", &net.UDPAddr{Port: port})
 	if err != nil {
 		return err
@@ -33,6 +37,10 @@ func Serve(port int, who func() Answer) error {
 		n, from, err := pc.ReadFromUDP(buf)
 		if err != nil {
 			return err
+		}
+		if input != nil && strings.HasPrefix(string(buf[:n]), InputPrefix) {
+			input(string(buf[:n]), from)
+			continue
 		}
 		if !strings.HasPrefix(string(buf[:n]), Question) {
 			continue
