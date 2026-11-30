@@ -114,3 +114,17 @@ func ordered(in []Screen) []Screen {
 	}
 	return out
 }
+
+// plainClock drops wall-clock timestamps from inputs: needed beside a screen grabber (whose
+// pictures carry the wall clock), wrong beside pictures timed from 0 (the 2D-to-3D pipe).
+func plainClock(args []string) []string {
+	out := make([]string, 0, len(args))
+	for i := 0; i < len(args); i++ {
+		if args[i] == "-use_wallclock_as_timestamps" && i+1 < len(args) {
+			i++
+			continue
+		}
+		out = append(out, args[i])
+	}
+	return out
+}

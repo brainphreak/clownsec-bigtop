@@ -98,6 +98,7 @@ func (t *Tool) Transcode3D(ctx context.Context, j Job, moflex bool, q int, newCo
 		"-framerate", fmt.Sprintf("%d/%d", num, den), "-i", "pipe:0"}
 	audio := pickAudio(j)
 	ein0, _, asel := srcIn(j, 1, false, true, audio)
+	ein0 = plainClock(ein0) // the pictures come through the pipe timed from 0: the sound too
 	if j.Live == nil || asel != "" { // a file is opened for its sound; a live source only if it has some
 		ea = append(ea, ein0...)
 	}
