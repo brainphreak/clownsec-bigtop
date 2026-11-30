@@ -93,7 +93,7 @@ func (s *Server) apiMirrorItem(w http.ResponseWriter, r *http.Request) {
 		if e.ID == fmt.Sprintf("%s-%d", mirrorLib, n) {
 			e.ID = id
 			if e.Mouse {
-				e.InputToken = newInputToken() // for the circle-pad mouse, this console's session
+				e.InputToken = newInputToken(n) // for the circle-pad mouse, this console's session
 			}
 			writeJSON(w, e)
 			return

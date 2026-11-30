@@ -25,8 +25,9 @@ type Answer struct {
 const InputPrefix = "BTIN "
 
 // Serve answers discovery questions until the socket fails. who is called per question so a
-// renamed server answers with its new name; input (may be nil) gets mirroring input packets.
-func Serve(port int, who func() Answer, input func(msg string, from *net.UDPAddr)) error {
+// renamed server answers with its new name; input (may be nil) gets mirroring input packets and
+// may answer one (the pointer's place).
+func Serve(port int, who func() Answer, input func(msg string, from *net.UDPAddr) string) error {
 	pc, err := net.ListenUDP("udp4", &net.UDPAddr{Port: port})
 	if err != nil {
 		return err
@@ -39,7 +40,9 @@ func Serve(port int, who func() Answer, input func(msg string, from *net.UDPAddr
 			return err
 		}
 		if input != nil && strings.HasPrefix(string(buf[:n]), InputPrefix) {
-			input(string(buf[:n]), from)
+			if ans := input(string(buf[:n]), from); ans != "" {
+				pc.WriteToUDP([]byte(ans), from)
+			}
 			continue
 		}
 		if !strings.HasPrefix(string(buf[:n]), Question) {

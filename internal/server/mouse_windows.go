@@ -9,7 +9,19 @@ import (
 
 const mouseSupported = true
 
-var pSendInput = syscall.NewLazyDLL("user32.dll").NewProc("SendInput")
+var (
+	pSendInput            = syscall.NewLazyDLL("user32.dll").NewProc("SendInput")
+	pGetPhysicalCursorPos = syscall.NewLazyDLL("user32.dll").NewProc("GetPhysicalCursorPos")
+)
+
+// pointerAt: the pointer in real pixels (the screens are listed in real pixels too).
+func pointerAt() (int, int, bool) {
+	var pt struct{ X, Y int32 }
+	if r, _, _ := pGetPhysicalCursorPos.Call(uintptr(unsafe.Pointer(&pt))); r == 0 {
+		return 0, 0, false
+	}
+	return int(pt.X), int(pt.Y), true
+}
 
 // INPUT with a MOUSEINPUT, as Windows lays it out on 64-bit
 type mouseInput struct {

@@ -77,10 +77,10 @@ func screens() []Screen {
 // second where GDI manages about 16) when this computer has one screen and it works here; else GDI.
 func (t *Tool) screenInput(s Screen, fps int) []string {
 	if len(Screens()) == 1 && t.ddaWorks() {
-		return []string{"-thread_queue_size", "64", "-f", "lavfi", "-i",
+		return []string{"-thread_queue_size", "4", "-f", "lavfi", "-i",
 			fmt.Sprintf("ddagrab=output_idx=0:framerate=%d:draw_mouse=1,hwdownload,format=bgra", fps)}
 	}
-	return []string{"-thread_queue_size", "64", "-f", "gdigrab", "-framerate", fmt.Sprint(fps), "-draw_mouse", "1",
+	return []string{"-thread_queue_size", "4", "-f", "gdigrab", "-framerate", fmt.Sprint(fps), "-draw_mouse", "1",
 		"-offset_x", fmt.Sprint(s.X), "-offset_y", fmt.Sprint(s.Y), "-video_size", fmt.Sprintf("%dx%d", s.W, s.H), "-i", "desktop"}
 }
 

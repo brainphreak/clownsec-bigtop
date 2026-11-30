@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -98,7 +99,7 @@ func (t *Tool) Transcode3D(ctx context.Context, j Job, moflex bool, q int, newCo
 		"-framerate", fmt.Sprintf("%d/%d", num, den), "-i", "pipe:0"}
 	audio := pickAudio(j)
 	ein0, _, asel := srcIn(j, 1, false, true, audio)
-	ein0 = plainClock(ein0) // the pictures come through the pipe timed from 0: the sound too
+	ein0 = plainClock(ein0)          // the pictures come through the pipe timed from 0: the sound too
 	if j.Live == nil || asel != "" { // a file is opened for its sound; a live source only if it has some
 		ea = append(ea, ein0...)
 	}
@@ -177,27 +178,31 @@ func (t *Tool) Transcode3D(ctx context.Context, j Job, moflex bool, q int, newCo
 
 	// 2. convert, frame by frame, between the two
 	convErr := make(chan error, 1)
-	go func() {
-		defer ein.Close()
-		r := bufio.NewReaderSize(dout, fw*fh*3*2)
-		img := make([]byte, fw*fh*3)
-		sbs := make([]byte, sbsW*sbsH*3)
-		for {
-			if _, err := io.ReadFull(r, img); err != nil {
-				convErr <- nil // the end of the video (or the decode stopped)
-				return
+	if j.Live != nil {
+		go liveConvert(dout, ein, conv, fw*fh*3, num, den, cancel, convErr)
+	} else {
+		go func() {
+			defer ein.Close()
+			r := bufio.NewReaderSize(dout, fw*fh*3*2)
+			img := make([]byte, fw*fh*3)
+			sbs := make([]byte, sbsW*sbsH*3)
+			for {
+				if _, err := io.ReadFull(r, img); err != nil {
+					convErr <- nil // the end of the video (or the decode stopped)
+					return
+				}
+				if err := conv.Frame(img, sbs); err != nil {
+					convErr <- err
+					cancel()
+					return
+				}
+				if _, err := ein.Write(sbs); err != nil {
+					convErr <- nil // the encoder stopped (the 3DS went away)
+					return
+				}
 			}
-			if err := conv.Frame(img, sbs); err != nil {
-				convErr <- err
-				cancel()
-				return
-			}
-			if _, err := ein.Write(sbs); err != nil {
-				convErr <- nil // the encoder stopped (the 3DS went away)
-				return
-			}
-		}
-	}()
+		}()
+	}
 	eerr := ec.Wait()
 	cancel()
 	dec.Wait()
@@ -250,4 +255,70 @@ func (t *Tool) Speed3D(ctx context.Context, j Job, moflex bool, newConv NewConve
 		el = limit
 	}
 	return float64(durMs) / 1000 / el.Seconds(), nil
+}
+
+// liveConvert is the converter loop for a live picture (mirroring): it always converts the newest
+// picture the capture has made and skips any it couldn't keep up with -- converting each in turn,
+// a slower depth model let them queue for seconds -- and keeps the encoder's pictures on the wall
+// clock (repeating one when the conversion took longer than a picture lasts).
+func liveConvert(dout io.Reader, ein io.WriteCloser, conv Converter3D, size, num, den int,
+	cancel context.CancelFunc, convErr chan<- error) {
+	defer ein.Close()
+	var mu sync.Mutex
+	latest := make([]byte, size)
+	seq, done := 0, false
+	go func() { // the capture's pictures as they come: only the newest is kept
+		r := bufio.NewReaderSize(dout, size*2)
+		buf := make([]byte, size)
+		for {
+			if _, err := io.ReadFull(r, buf); err != nil {
+				mu.Lock()
+				done = true
+				mu.Unlock()
+				return
+			}
+			mu.Lock()
+			copy(latest, buf)
+			seq++
+			mu.Unlock()
+		}
+	}()
+	img := make([]byte, size)
+	sbs := make([]byte, sbsW*sbsH*3)
+	fps := float64(num) / float64(den)
+	var start time.Time
+	used, written := 0, 0
+	for {
+		mu.Lock()
+		s, d := seq, done
+		if s > used {
+			copy(img, latest)
+		}
+		mu.Unlock()
+		if s == used {
+			if d {
+				convErr <- nil
+				return
+			}
+			time.Sleep(2 * time.Millisecond)
+			continue
+		}
+		used = s
+		if err := conv.Frame(img, sbs); err != nil {
+			convErr <- err
+			cancel()
+			return
+		}
+		if start.IsZero() {
+			start = time.Now()
+		}
+		n := max(1, int(time.Since(start).Seconds()*fps)+1-written)
+		for ; n > 0; n-- {
+			if _, err := ein.Write(sbs); err != nil {
+				convErr <- nil // the encoder stopped (the 3DS went away)
+				return
+			}
+			written++
+		}
+	}
 }

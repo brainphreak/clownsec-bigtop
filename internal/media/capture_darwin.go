@@ -9,7 +9,7 @@ import "fmt"
 func screens() []Screen { return []Screen{{N: 0, Primary: true}} }
 
 func (t *Tool) screenInput(s Screen, fps int) []string {
-	return []string{"-thread_queue_size", "64", "-f", "avfoundation", "-framerate", fmt.Sprint(fps),
+	return []string{"-thread_queue_size", "4", "-f", "avfoundation", "-framerate", fmt.Sprint(fps),
 		"-capture_cursor", "1", "-pixel_format", "uyvy422", "-i", fmt.Sprintf("Capture screen %d:none", s.N)}
 }
 

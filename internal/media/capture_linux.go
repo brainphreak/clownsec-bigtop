@@ -17,7 +17,7 @@ func screens() []Screen {
 
 func (t *Tool) screenInput(s Screen, fps int) []string {
 	d := os.Getenv("DISPLAY")
-	a := []string{"-thread_queue_size", "64", "-f", "x11grab", "-framerate", fmt.Sprint(fps), "-draw_mouse", "1"}
+	a := []string{"-thread_queue_size", "4", "-f", "x11grab", "-framerate", fmt.Sprint(fps), "-draw_mouse", "1"}
 	if s.W > 0 && s.H > 0 {
 		a = append(a, "-video_size", fmt.Sprintf("%dx%d", s.W, s.H))
 	}
