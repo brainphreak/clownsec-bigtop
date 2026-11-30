@@ -4,6 +4,7 @@ package server
 
 import (
 	"syscall"
+	"unicode/utf16"
 	"unsafe"
 )
 
@@ -70,3 +71,57 @@ func mouseSend(dx, dy, prev, now, wheel int) {
 		pSendInput.Call(uintptr(len(in)), uintptr(unsafe.Pointer(&in[0])), unsafe.Sizeof(in[0]))
 	}
 }
+
+// INPUT with a KEYBDINPUT, the same 40 bytes as the mouse one on 64-bit
+type keyInput struct {
+	Type     uint32
+	_        uint32
+	Vk, Scan uint16
+	Flags    uint32
+	Time     uint32
+	_        uint32
+	Extra    uintptr
+	_        [8]byte
+}
+
+const (
+	kKeyUp   = 0x0002
+	kUnicode = 0x0004
+)
+
+// typeText types t into whatever has the keyboard focus, as characters rather than keys, so any
+// language and symbol comes out as it is, whatever the keyboard layout. Line breaks become Enter.
+func typeText(t string) {
+	var in []keyInput
+	for _, r := range t {
+		if r == '\n' || r == '\r' {
+			in = append(in, keyInput{Type: 1, Vk: 0x0D}, keyInput{Type: 1, Vk: 0x0D, Flags: kKeyUp})
+			continue
+		}
+		if r < 0x20 {
+			continue
+		}
+		for _, u := range utf16.Encode([]rune{r}) {
+			in = append(in, keyInput{Type: 1, Scan: u, Flags: kUnicode}, keyInput{Type: 1, Scan: u, Flags: kUnicode | kKeyUp})
+		}
+	}
+	for len(in) > 0 { // in pieces: a long burst can outrun some programs
+		n := min(len(in), 64)
+		pSendInput.Call(uintptr(n), uintptr(unsafe.Pointer(&in[0])), unsafe.Sizeof(in[0]))
+		in = in[n:]
+	}
+}
+
+// typeKey presses and lets go of one named key.
+func typeKey(name string) {
+	vk := map[string]uint16{"enter": 0x0D, "backspace": 0x08, "tab": 0x09, "esc": 0x1B}[name]
+	if vk == 0 {
+		return
+	}
+	in := []keyInput{{Type: 1, Vk: vk}, {Type: 1, Vk: vk, Flags: kKeyUp}}
+	pSendInput.Call(2, uintptr(unsafe.Pointer(&in[0])), unsafe.Sizeof(in[0]))
+}
+
+// Windows reads both INPUT shapes as 40 bytes (64-bit): don't build if they aren't
+var _ = [1]struct{}{}[unsafe.Sizeof(keyInput{})-40]
+var _ = [1]struct{}{}[unsafe.Sizeof(mouseInput{})-40]

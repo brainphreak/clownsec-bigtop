@@ -24,6 +24,10 @@ type Answer struct {
 // "BTIN <token> <dx> <dy> <buttons> <wheel>" -- handed to Serve's input func as it came.
 const InputPrefix = "BTIN "
 
+// KeyPrefix starts a mirroring keyboard packet (text the 3DS keyboard typed, or one key):
+// "BTKEY <token> <seq> T <text>" / "BTKEY <token> <seq> K <key>" -- also handed to input.
+const KeyPrefix = "BTKEY "
+
 // Serve answers discovery questions until the socket fails. who is called per question so a
 // renamed server answers with its new name; input (may be nil) gets mirroring input packets and
 // may answer one (the pointer's place).
@@ -33,13 +37,13 @@ func Serve(port int, who func() Answer, input func(msg string, from *net.UDPAddr
 		return err
 	}
 	defer pc.Close()
-	buf := make([]byte, 512)
+	buf := make([]byte, 2048)
 	for {
 		n, from, err := pc.ReadFromUDP(buf)
 		if err != nil {
 			return err
 		}
-		if input != nil && strings.HasPrefix(string(buf[:n]), InputPrefix) {
+		if input != nil && (strings.HasPrefix(string(buf[:n]), InputPrefix) || strings.HasPrefix(string(buf[:n]), KeyPrefix)) {
 			if ans := input(string(buf[:n]), from); ans != "" {
 				pc.WriteToUDP([]byte(ans), from)
 			}

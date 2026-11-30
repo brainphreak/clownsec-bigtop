@@ -11,8 +11,8 @@ import (
 	"time"
 )
 
-// Mirroring input: the 3DS steers this computer's mouse -- circle pad to move, A / B for the left
-// and right buttons, the D-pad to scroll. Packets come over UDP (discovery port, 60 a second at
+// Mirroring input: the 3DS steers this computer's mouse -- circle pad to move, Y / X for the left
+// and right buttons, L / R to scroll -- and types into it (its keyboard, and a few one-tap keys). Packets come over UDP (discovery port, 60 a second at
 // most) with a token the 3DS got with the mirror item; only from devices at home, only while
 // mirroring is on.
 
@@ -78,6 +78,9 @@ func (s *Server) MirrorInput(msg string, from *net.UDPAddr) string {
 	if !home {
 		return ""
 	}
+	if strings.HasPrefix(msg, "BTKEY ") {
+		return mirrorKey(strings.TrimPrefix(msg, "BTKEY "))
+	}
 	f := strings.Fields(strings.TrimPrefix(msg, "BTIN "))
 	if len(f) < 5 {
 		return ""
@@ -110,4 +113,60 @@ func (s *Server) MirrorInput(msg string, from *net.UDPAddr) string {
 		w, h = sc.W, sc.H
 	}
 	return fmt.Sprintf("BTPOS %d %d %d %d", x, y, w, h)
+}
+
+// last keyboard packet typed, per token: the 3DS sends again until it hears back, so a repeat
+// (its answer got lost) is answered without typing twice
+var keySeen = struct {
+	sync.Mutex
+	m map[string]int
+}{m: map[string]int{}}
+
+// keyNames: the one-tap keys on the 3DS's mirroring screen
+var keyNames = map[string]bool{"enter": true, "backspace": true, "tab": true, "esc": true}
+
+// mirrorKey handles "<token> <seq> T <text>" (type the text into whatever has focus) or
+// "<token> <seq> K <key>", and answers "BTKEYOK <seq>".
+func mirrorKey(rest string) string {
+	p := strings.SplitN(rest, " ", 4)
+	if len(p) < 3 {
+		return ""
+	}
+	if _, ok := tokenScreen(p[0]); !ok {
+		return ""
+	}
+	seq, err := strconv.Atoi(p[1])
+	if err != nil {
+		return ""
+	}
+	arg := ""
+	if len(p) == 4 {
+		arg = p[3]
+	}
+	keySeen.Lock()
+	last, seen := keySeen.m[p[0]]
+	if seen && last == seq {
+		keySeen.Unlock()
+		return fmt.Sprintf("BTKEYOK %d", seq)
+	}
+	if len(keySeen.m) > 256 {
+		keySeen.m = map[string]int{}
+	}
+	keySeen.m[p[0]] = seq
+	keySeen.Unlock()
+	switch p[2] {
+	case "T":
+		if len(arg) > 1024 {
+			arg = arg[:1024]
+		}
+		typeText(arg)
+	case "K":
+		if !keyNames[arg] {
+			return ""
+		}
+		typeKey(arg)
+	default:
+		return ""
+	}
+	return fmt.Sprintf("BTKEYOK %d", seq)
 }
