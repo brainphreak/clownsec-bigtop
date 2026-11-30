@@ -60,6 +60,7 @@ func (s *Server) adminRoutes(m *http.ServeMux) {
 	a("POST /admin/api/depth3d/test", s.adDepth3DTest)
 	a("POST /admin/api/depth3d/off", s.adDepth3DOff)
 	a("POST /admin/api/setup/done", s.adSetupDone)
+	a("POST /admin/api/remote/newkey", s.adRemoteNewKey)
 	// the page shows posters through the same URLs the 3DS uses
 }
 
@@ -67,12 +68,21 @@ func (s *Server) adminRoutes(m *http.ServeMux) {
 // viewer: a device that may browse and watch but not change anything (another device, with
 // "allow remote admin" off).
 func (s *Server) viewer(r *http.Request) bool {
-	return !s.Cfg.Snapshot().AllowRemoteAdmin && !isLocal(r)
+	return !s.mayAdmin(r)
+}
+
+// mayAdmin: this computer always; other home devices with "allow remote admin" on; never a device
+// outside the home (remote access is for watching only).
+func (s *Server) mayAdmin(r *http.Request) bool {
+	if isLocal(r) {
+		return true
+	}
+	return s.Cfg.Snapshot().AllowRemoteAdmin && !isOutside(r)
 }
 
 func (s *Server) adminOnly(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if !s.Cfg.Snapshot().AllowRemoteAdmin && !isLocal(r) {
+		if !s.mayAdmin(r) {
 			http.Error(w, "Big Top's setup page only works on the computer it runs on.", http.StatusForbidden)
 			return
 		}
@@ -139,6 +149,7 @@ func (s *Server) adState(w http.ResponseWriter, r *http.Request) {
 		"scan": s.Scanner.Status(), "catalog": map[string]int{"movies": cm, "shows": cs},
 		"update": s.Updater.Status(), "ffmpeg": s.Media.Status(), "setupDone": c.SetupDone, "depth3d": c.Depth3D,
 		"tmdbOn": !c.TMDBOff, "tmdbOwnKey": c.TMDBKey != "", // the key itself never leaves Big Top
+		"remoteOn": c.RemoteOn, "remoteKey": FormatKey(c.RemoteKey),
 	})
 }
 
@@ -203,6 +214,7 @@ func (s *Server) adSettings(w http.ResponseWriter, r *http.Request) {
 		EncodeMode       *string `json:"encodeMode"`
 		TMDBOn           *bool   `json:"tmdbOn"`
 		TMDBKey          *string `json:"tmdbKey"` // "" = through clownsec.com again
+		RemoteOn         *bool   `json:"remoteOn"`
 	}
 	if err := readJSON(r, &in); err != nil {
 		bad(w, err.Error())
@@ -227,6 +239,12 @@ func (s *Server) adSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		if in.TMDBKey != nil {
 			c.TMDBKey = strings.TrimSpace(*in.TMDBKey)
+		}
+		if in.RemoteOn != nil {
+			c.RemoteOn = *in.RemoteOn
+			if c.RemoteOn && c.RemoteKey == "" {
+				c.RemoteKey = NewRemoteKey()
+			}
 		}
 	})
 	if err == nil {

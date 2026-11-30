@@ -862,6 +862,21 @@ function modeHint(st) {
   return 'Best quality: the finest picture; needs a computer that makes 3D at 1.3× real time or faster.';
 }
 
+// remote access: how to set it up, and the key
+function remoteHint(st) {
+  if (!st.remoteOn)
+    return 'Off: only devices on your home network (or on a VPN such as Tailscale) can watch. Settings never change from outside the home either way.';
+  const lan = (st.addresses && st.addresses[0]) || ('this computer:' + st.port);
+  return `Access key: <b style="font-size:1.2em;letter-spacing:1px">${esc(st.remoteKey || '(save to make one)')}</b>
+    ${st.remoteKey ? '· <a href="#" id="snewkey" style="color:var(--accent2)">make a new key</a> (the old one stops working)' : ''}<br>
+    1. On your router, forward <b>TCP port ${st.port}</b> to <b>${esc(lan)}</b>.
+       If your home address changes, a free dynamic DNS name (DuckDNS, No-IP, or your router's own) keeps one name for it.<br>
+    2. On the 3DS: Big Top &gt; server &gt; <b>ENTER ADDRESS</b>, type <code>http://your-home-address:${st.port}</code>, then the access key.<br>
+    3. In a browser: <code>http://your-home-address:${st.port}/</code> asks for the key once.<br>
+    Devices at home never need the key. A wrong key ten times shuts that address out for 30 minutes.
+    The connection isn't encrypted, so make a new key if you think someone has seen it.`;
+}
+
 function settingsDialog() {
   open(`
     <h3>Settings</h3>
@@ -869,6 +884,9 @@ function settingsDialog() {
     <label><input type="checkbox" id="sremote" style="width:auto" ${state.allowRemoteAdmin ? 'checked' : ''}>
       Allow this setup page from other computers on the network</label>
     <div class="hint">Off: only this computer can change libraries and edit info. Watching from a 3DS works either way.</div>
+    <label><input type="checkbox" id="sremoteon" style="width:auto" ${state.remoteOn ? 'checked' : ''}>
+      Allow watching from outside the home (remote access)</label>
+    <div class="hint" id="sremotehint">${remoteHint(state)}</div>
     <p class="hint">Version ${esc(state.version)} · <a href="#" id="updcheck" style="color:var(--accent2)">check for updates</a>
       <span id="updres"></span></p>
     <p class="hint">FFmpeg (MP4/MKV/AVI): ${state.ffmpeg && state.ffmpeg.found ? esc(state.ffmpeg.version || 'found') + ' · ' + esc(state.ffmpeg.ffmpeg) : 'not found'}</p>
@@ -932,13 +950,22 @@ function settingsDialog() {
   };
   $('#wizard').onclick = ev => { ev.preventDefault(); close(); setupWizard(); };
   if ($('#d3off')) $('#d3off').onclick = async ev => { ev.preventDefault(); await api('POST', '/admin/api/depth3d/off'); await loadState(); close(); settingsDialog(); };
+  const wireKey = () => { if ($('#snewkey')) $('#snewkey').onclick = async ev => {
+    ev.preventDefault();
+    if (!confirm('Make a new access key? Consoles and browsers using the old one will have to type the new one.')) return;
+    try { const k = await api('POST', '/admin/api/remote/newkey'); state.remoteKey = k.remoteKey;
+          $('#sremotehint').innerHTML = remoteHint({ ...state, remoteOn: $('#sremoteon').checked }); wireKey(); }
+    catch (x) { $('#xerr').textContent = x.message; } }; };
+  wireKey();
+  $('#sremoteon').onchange = () => { $('#sremotehint').innerHTML = remoteHint({ ...state, remoteOn: $('#sremoteon').checked }); wireKey(); };
   $('#smode').onchange = () => { $('#smodehint').innerHTML = modeHint({ ...state, encodeMode: $('#smode').value }); };
   $('#refresh').onclick = async ev => { ev.preventDefault(); await api('POST', '/admin/api/scan?refresh=1'); close(); poll(); };
   $('#xsave').onclick = async () => {
     const k = $('#stmdbkey').value.trim();
-    const body = { name: $('#sname').value, allowRemoteAdmin: $('#sremote').checked, encodeMode: $('#smode').value, tmdbOn: $('#stmdb').checked };
+    const body = { name: $('#sname').value, allowRemoteAdmin: $('#sremote').checked, remoteOn: $('#sremoteon').checked, encodeMode: $('#smode').value, tmdbOn: $('#stmdb').checked };
     if (k) body.tmdbKey = k.toLowerCase() === 'none' ? '' : k; // empty: keep what is set
-    try { await api('PUT', '/admin/api/settings', body); close(); refresh(); }
+    try { await api('PUT', '/admin/api/settings', body); close(); refresh();
+          if (body.remoteOn && !state.remoteKey) { await loadState(); settingsDialog(); } } // show the key just made
     catch (x) { $('#xerr').textContent = x.message; }
   };
 }

@@ -487,9 +487,28 @@ buffer; the button changes at once and the switch happens when you stop pressing
 - **The setup page only changes things from the computer Big Top runs on.** Other devices can browse
   and watch, but not edit, scan or change settings (Settings → *Allow this setup page from other
   computers* changes that).
-- **Watching needs no login**: anything on your network that can reach port 32500 can list and play
-  your videos. That's normal for a home media box, and why **Big Top must not be exposed to the
-  internet** — don't forward its ports on your router.
+- **Watching at home needs no login**: anything on your home network (or on a VPN such as Tailscale)
+  that can reach port 32500 can list and play your videos. That's normal for a home media box.
+- **Outside the home, Big Top answers only with remote access on and its access key.** Without remote
+  access, a request from outside is refused even if the port is forwarded.
+
+### Watching away from home (remote access)
+
+1. Settings → tick **Allow watching from outside the home**, and Save. Big Top makes an 8-letter
+   **access key** and shows it there (*make a new key* replaces it; the old one stops working).
+2. On your router, forward **TCP port 32500** to the Big Top computer (the address the setup page shows).
+   If your home address changes now and then, a free dynamic DNS name (DuckDNS, No-IP, or your router's
+   own) gives it one name that keeps working.
+3. On the 3DS: **Big Top → server → ENTER ADDRESS**, type `http://your-home-address:32500`, then the key.
+   In a browser, `http://your-home-address:32500/` asks for the key once.
+
+- Devices at home never need the key. Ten wrong keys shut that address out for 30 minutes.
+- From outside, Big Top is for **watching only**: libraries, info and settings change only from home.
+- The connection is plain HTTP, not encrypted: make a new key if you think someone has seen it.
+- A 3DS stream is small (about 1–2.5 Mbit/s even in 3D), so most home internet uploads keep up. MP4/MKV
+  conversion and 2D to 3D still run on the home computer.
+- No router access (or no public address)? A travel router running Tailscale or WireGuard back home
+  works with no port forwarding: the 3DS joins its Wi-Fi and sees Big Top as if it were home.
 - Watching in a browser keeps a few minutes of converted video in the data folder (`web/`), deleted
   as it plays and when Big Top starts.
 - Big Top's only outgoing requests are to clownsec.com (the catalog and its artwork) and to GitHub

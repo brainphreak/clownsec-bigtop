@@ -47,6 +47,9 @@ type Config struct {
 	// clownsec.com unless TMDBKey (the user's own v3 API key or v4 read-access token)
 	TMDBOff bool   `json:"tmdbOff,omitempty"`
 	TMDBKey string `json:"tmdbKey,omitempty"`
+	// Remote access: devices outside the home network may watch, with RemoteKey (internal/server/remote.go)
+	RemoteOn  bool   `json:"remoteOn,omitempty"`
+	RemoteKey string `json:"remoteKey,omitempty"`
 }
 
 // Depth3DMin: a converted stream must be made this much faster than it plays to be offered.
@@ -191,5 +194,6 @@ func (c *Config) Snapshot() Config {
 		EncodeMode: c.EncodeMode, Auto3D: c.Auto3D, AutoVer: c.AutoVer,
 		Depth3D: c.Depth3D, Depth3DFps: c.Depth3DFps, Depth3DOld: c.Depth3DOld, Depth3DNew: c.Depth3DNew,
 		Depth3DWeb: c.Depth3DWeb, Depth3DWebSpd: c.Depth3DWebSpd,
-		SetupDone: c.SetupDone, TMDBOff: c.TMDBOff, TMDBKey: c.TMDBKey}
+		SetupDone: c.SetupDone, TMDBOff: c.TMDBOff, TMDBKey: c.TMDBKey,
+		RemoteOn: c.RemoteOn, RemoteKey: c.RemoteKey}
 }

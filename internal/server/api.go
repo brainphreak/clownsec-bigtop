@@ -66,7 +66,7 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("GET /api/web/{sid}/alt.pcm", s.apiWebAltPCM)
 	// ---- the setup page ----
 	s.adminRoutes(m)
-	return logRequests(m)
+	return logRequests(s.remoteGate(m))
 }
 
 // ---- what the 3DS gets ----
