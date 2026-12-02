@@ -147,7 +147,7 @@ func (t *Tool) Transcode3D(ctx context.Context, j Job, moflex bool, q int, newCo
 			"-b:v", fmt.Sprintf("%dk", kbps), "-maxrate", fmt.Sprintf("%dk", kbps*3/2),
 			"-bufsize", fmt.Sprintf("%dk", kbps*2), "-g", "48")
 		if j.Live != nil {
-			ea = append(ea, "-tune", "zerolatency")
+			ea = append(ea, liveX264...)
 		}
 		ea = append(ea, liveOut(j)...)
 		if asel != "" {

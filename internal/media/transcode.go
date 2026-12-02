@@ -19,11 +19,11 @@ type Job struct {
 	Path    string
 	Media   *library.Media
 	StartMs int64
-	Stereo  bool  // the player wants a 3D-sized frame (side-by-side source): up to 800x480, not 400x240
-	Audio   int   // ffmpeg stream index of the audio track (-1 = the file's default)
-	Burn    int   // ffmpeg stream index of a subtitle to burn into the picture (-1 = none)
-	Kbps    int   // video bitrate (0 = the default for the size)
-	DurMs   int64 // stop after this much video (0 = to the end); the speed test
+	Stereo  bool     // the player wants a 3D-sized frame (side-by-side source): up to 800x480, not 400x240
+	Audio   int      // ffmpeg stream index of the audio track (-1 = the file's default)
+	Burn    int      // ffmpeg stream index of a subtitle to burn into the picture (-1 = none)
+	Kbps    int      // video bitrate (0 = the default for the size)
+	DurMs   int64    // stop after this much video (0 = to the end); the speed test
 	Live    *Capture // mirroring: read this live source instead of Path (Media describes it)
 }
 
@@ -104,8 +104,8 @@ func Args(j Job) []string {
 		"-c:v", "libx264", "-preset", "veryfast", "-profile:v", "high", "-level", "4.0",
 		"-b:v", fmt.Sprintf("%dk", kbps), "-maxrate", fmt.Sprintf("%dk", kbps*3/2),
 		"-bufsize", fmt.Sprintf("%dk", kbps*2), "-g", "48")
-	if j.Live != nil { // mirroring: no B-frames or look-ahead holding pictures back
-		a = append(a, "-tune", "zerolatency")
+	if j.Live != nil {
+		a = append(a, liveX264...)
 	}
 	a = append(a, liveOut(j)...)
 	if asel != "" {
@@ -236,3 +236,10 @@ func (t *Tool) ExtractSub(path string, index int, codec, out string) error {
 	}
 	return os.Rename(tmp, out)
 }
+
+// liveX264: mirroring -- no B-frames or look-ahead holding pictures back (zerolatency), but ONE
+// slice per picture: zerolatency's sliced threads cut each picture into several slices, and the
+// New 3DS's hardware decoder managed only ~12.7 such pictures a second (2D or 3D alike) where it
+// does 25+ of a movie's single-slice ones -- mirroring fell behind and restarted every ~10 s.
+// Two frame threads instead: plenty for 3DS sizes, two pictures of delay at most.
+var liveX264 = []string{"-tune", "zerolatency", "-x264-params", "sliced-threads=0:threads=2"}
