@@ -52,7 +52,7 @@ func padPacket(rest string) string {
 		}
 		return "BTPADOK"
 	}
-	if len(f) < 9 {
+	if len(f) < 8 { // the token and 7 numbers
 		return ""
 	}
 	n := make([]int, 7)
