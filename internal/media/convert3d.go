@@ -94,9 +94,12 @@ func (t *Tool) Transcode3D(ctx context.Context, j Job, moflex bool, q int, newCo
 	}
 
 	// 3. encode
-	ea := []string{"-hide_banner", "-nostdin", "-v", "error",
-		"-f", "rawvideo", "-pix_fmt", "rgb24", "-s", fmt.Sprintf("%dx%d", sbsW, sbsH),
-		"-framerate", fmt.Sprintf("%d/%d", num, den), "-i", "pipe:0"}
+	ea := []string{"-hide_banner", "-nostdin", "-v", "error"}
+	if j.Live != nil {
+		ea = append(ea, LiveIn...)
+	}
+	ea = append(ea, "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", fmt.Sprintf("%dx%d", sbsW, sbsH),
+		"-framerate", fmt.Sprintf("%d/%d", num, den), "-i", "pipe:0")
 	audio := pickAudio(j)
 	ein0, _, asel := srcIn(j, 1, false, true, audio)
 	ein0 = plainClock(ein0)          // the pictures come through the pipe timed from 0: the sound too

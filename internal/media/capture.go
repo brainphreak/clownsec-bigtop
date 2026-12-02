@@ -60,6 +60,7 @@ func srcIn(j Job, base int, video, sound bool, audio int) (args []string, v, a s
 	if c := j.Live; c != nil {
 		n := base
 		if video {
+			args = append(args, LiveIn...)
 			args = append(args, c.Video...)
 			v = fmt.Sprintf("%d:v:0", n)
 			if c.Muxed && sound && audio >= 0 {
@@ -68,6 +69,7 @@ func srcIn(j Job, base int, video, sound bool, audio int) (args []string, v, a s
 			n++
 		}
 		if sound && !c.Muxed && c.Audio != nil && audio >= 0 {
+			args = append(args, LiveIn...)
 			args = append(args, c.Audio...)
 			a = fmt.Sprintf("%d:a:0", n)
 		}
@@ -84,12 +86,17 @@ func srcIn(j Job, base int, video, sound bool, audio int) (args []string, v, a s
 	return
 }
 
+// LiveIn: before each live input -- start at once. FFmpeg otherwise studies an input for up to
+// 5 s before it begins (the formats here are all given), and the screen grabber's pictures queue
+// up meanwhile and are sent afterwards: 2D to 3D mirroring ran ~9 s behind the computer.
+var LiveIn = []string{"-probesize", "32", "-analyzeduration", "0", "-fflags", "nobuffer"}
+
 // liveOut: output options for a live job -- no waiting to fill buffers.
 func liveOut(j Job) []string {
 	if j.Live == nil {
 		return nil
 	}
-	return []string{"-fflags", "+nobuffer+flush_packets", "-flush_packets", "1"}
+	return []string{"-flush_packets", "1"}
 }
 
 // ordered: the main screen first, then left to right; numbered from 0.

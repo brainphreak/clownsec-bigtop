@@ -14,6 +14,7 @@ import (
 	"math"
 	"net/http"
 	"runtime"
+	"sync"
 	"syscall"
 	"time"
 	"unsafe"
@@ -131,8 +132,19 @@ func (l *loopback) close() {
 }
 
 // loopbackRate: the rate Windows mixes at (what the PCM is served at), 48000 if it can't tell.
+// Kept once read (it was asked for on every stream start, which could take up to 3 s).
+var lbRate struct {
+	sync.Mutex
+	rate int
+}
+
 func loopbackRate() int {
-	rate := 48000
+	lbRate.Lock()
+	defer lbRate.Unlock()
+	if lbRate.rate > 0 {
+		return lbRate.rate
+	}
+	rate, ok := 48000, false
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -141,15 +153,19 @@ func loopbackRate() int {
 		pCoInitializeEx.Call(0, 0 /* COINIT_MULTITHREADED */)
 		defer pCoUninitialize.Call()
 		if l, err := openLoopback(); err == nil {
-			rate = l.rate
+			rate, ok = l.rate, true
 			l.close()
 		}
 	}()
 	select {
 	case <-done:
+		if ok {
+			lbRate.rate = rate
+		}
+		return rate
 	case <-time.After(3 * time.Second):
+		return 48000 // (the reader may still be running: don't touch its result)
 	}
-	return rate
 }
 
 // GET /api/mirror/sound.pcm: the computer's sound as s16le stereo at loopbackRate(), until the
