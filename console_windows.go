@@ -6,6 +6,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"syscall"
 	"unsafe"
 )
@@ -35,6 +36,9 @@ func setupOutput(dataDir string, wantConsole bool) {
 	if f, err := os.OpenFile(p, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644); err == nil {
 		os.Stdout, os.Stderr = f, f
 		log.SetOutput(f)
+		// a crash (panic, fatal error) is written by the runtime to the process's real stderr,
+		// not os.Stderr -- with no console that went nowhere and Big Top just vanished
+		debug.SetCrashOutput(f, debug.CrashOptions{})
 	}
 }
 

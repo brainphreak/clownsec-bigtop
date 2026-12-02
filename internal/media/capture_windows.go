@@ -54,26 +54,44 @@ type monitorInfoEx struct {
 }
 
 // screens: every monitor, in real pixels (per-monitor DPI aware, like FFmpeg's gdigrab), the main
-// one first.
+// one first. Asked often (each mirroring mouse packet looks up its screen), so the list is kept
+// for two seconds.
+//
+// ONE callback for the life of the process: syscall.NewCallback never frees one and Go allows
+// about 2000, after which it ends the program. A new closure per call (each a new callback) ran
+// out after a couple of minutes of mirroring at 20 lookups a second, and Big Top vanished.
+var (
+	monMu     sync.Mutex
+	monFound  []Screen // filled by monitorCB during EnumDisplayMonitors (monMu held)
+	monList   []Screen
+	monAt     time.Time
+	monitorCB = syscall.NewCallback(func(h, hdc, rc, lp uintptr) uintptr {
+		var mi monitorInfoEx
+		mi.Size = uint32(unsafe.Sizeof(mi))
+		if r, _, _ := pGetMonitorInfoW.Call(h, uintptr(unsafe.Pointer(&mi))); r != 0 {
+			monFound = append(monFound, Screen{X: int(mi.Monitor.L), Y: int(mi.Monitor.T),
+				W: int(mi.Monitor.R - mi.Monitor.L), H: int(mi.Monitor.B - mi.Monitor.T), Primary: mi.Flags&1 != 0})
+		}
+		return 1
+	})
+)
+
 func screens() []Screen {
+	monMu.Lock()
+	defer monMu.Unlock()
+	if monList != nil && time.Since(monAt) < 2*time.Second {
+		return append([]Screen(nil), monList...)
+	}
 	runtime.LockOSThread() // the awareness is the OS thread's: the goroutine must not move off it
 	defer runtime.UnlockOSThread()
 	if pSetThreadDpiAwarenessContext.Find() == nil {
 		old, _, _ := pSetThreadDpiAwarenessContext.Call(^uintptr(3)) // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 (-4)
 		defer pSetThreadDpiAwarenessContext.Call(old)
 	}
-	var out []Screen
-	cb := syscall.NewCallback(func(h, hdc, rc, lp uintptr) uintptr {
-		var mi monitorInfoEx
-		mi.Size = uint32(unsafe.Sizeof(mi))
-		if r, _, _ := pGetMonitorInfoW.Call(h, uintptr(unsafe.Pointer(&mi))); r != 0 {
-			out = append(out, Screen{X: int(mi.Monitor.L), Y: int(mi.Monitor.T),
-				W: int(mi.Monitor.R - mi.Monitor.L), H: int(mi.Monitor.B - mi.Monitor.T), Primary: mi.Flags&1 != 0})
-		}
-		return 1
-	})
-	pEnumDisplayMonitors.Call(0, 0, cb, 0)
-	return ordered(out)
+	monFound = nil
+	pEnumDisplayMonitors.Call(0, 0, monitorCB, 0)
+	monList, monAt = ordered(monFound), time.Now()
+	return append([]Screen(nil), monList...)
 }
 
 // screenInput: Desktop Duplication (ddagrab: the graphics card copies the screen -- 4K at 30 a
