@@ -127,7 +127,9 @@ func (s *Server) mirrorJob(w http.ResponseWriter, r *http.Request, stereo bool) 
 	if strings.HasSuffix(r.URL.Path, ".moflex") && (stereo || sbs || conv) {
 		fps = min(fps, 20)
 	}
-	c := s.Media.ScreenCapture(sc, fps, s.loopbackIn(r))
+	// cursor=0: the 3DS's mouse is off -- no pointer sitting over the picture (players from before
+	// the switch don't send it and keep the pointer)
+	c := s.Media.ScreenCapture(sc, fps, s.loopbackIn(r), r.URL.Query().Get("cursor") != "0")
 	j = media.Job{Path: "screen", Live: c, Media: media.LiveMedia(sc, c), Stereo: stereo || sbs, Audio: -1, Burn: -1}
 	return j, true
 }

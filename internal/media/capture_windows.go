@@ -75,12 +75,12 @@ func screens() []Screen {
 
 // screenInput: Desktop Duplication (ddagrab: the graphics card copies the screen -- 4K at 30 a
 // second where GDI manages about 16) when this computer has one screen and it works here; else GDI.
-func (t *Tool) screenInput(s Screen, fps int) []string {
+func (t *Tool) screenInput(s Screen, fps int, cursor string) []string {
 	if len(Screens()) == 1 && t.ddaWorks() {
 		return []string{"-thread_queue_size", "4", "-f", "lavfi", "-i",
-			fmt.Sprintf("ddagrab=output_idx=0:framerate=%d:draw_mouse=1,hwdownload,format=bgra", fps)}
+			fmt.Sprintf("ddagrab=output_idx=0:framerate=%d:draw_mouse=%s,hwdownload,format=bgra", fps, cursor)}
 	}
-	return []string{"-thread_queue_size", "4", "-f", "gdigrab", "-framerate", fmt.Sprint(fps), "-draw_mouse", "1",
+	return []string{"-thread_queue_size", "4", "-f", "gdigrab", "-framerate", fmt.Sprint(fps), "-draw_mouse", cursor,
 		"-offset_x", fmt.Sprint(s.X), "-offset_y", fmt.Sprint(s.Y), "-video_size", fmt.Sprintf("%dx%d", s.W, s.H), "-i", "desktop"}
 }
 

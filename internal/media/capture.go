@@ -33,11 +33,12 @@ func Screens() []Screen { return screens() }
 
 // ScreenCapture: the capture of one screen at fps. sound, when not nil, is the FFmpeg input for
 // the computer's sound (on Windows Big Top records it itself); nil = FFmpeg's own, where it has one.
-func (t *Tool) ScreenCapture(s Screen, fps int, sound []string) *Capture {
+// cursor: the computer's pointer drawn into the picture (the 3DS turns it off unless its mouse is on).
+func (t *Tool) ScreenCapture(s Screen, fps int, sound []string, cursor bool) *Capture {
 	if fps <= 0 {
 		fps = 30
 	}
-	c := &Capture{Fps: fps, Video: t.screenInput(s, fps), Audio: sound}
+	c := &Capture{Fps: fps, Video: t.screenInput(s, fps, b01(cursor)), Audio: sound}
 	if c.Audio == nil {
 		c.Audio = soundInput()
 	}
@@ -127,4 +128,12 @@ func plainClock(args []string) []string {
 		out = append(out, args[i])
 	}
 	return out
+}
+
+// b01: FFmpeg's 0 / 1 for a capture option.
+func b01(v bool) string {
+	if v {
+		return "1"
+	}
+	return "0"
 }
