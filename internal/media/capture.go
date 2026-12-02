@@ -96,6 +96,11 @@ func liveOut(j Job) []string {
 	if j.Live == nil {
 		return nil
 	}
+	if j.Game {
+		// FFmpeg's muxer otherwise holds each picture until it has the sound for the same moment
+		// (up to 10 s): the computer's sound comes by another path, so pictures waited for it
+		return []string{"-flush_packets", "1", "-max_interleave_delta", "0"}
+	}
 	return []string{"-flush_packets", "1"}
 }
 
