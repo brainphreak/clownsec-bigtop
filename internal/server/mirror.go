@@ -118,10 +118,10 @@ func (s *Server) mirrorJob(w http.ResponseWriter, r *http.Request, stereo bool) 
 	}
 	fps := 30
 	conv := r.URL.Query().Get("conv3d") == "1" && !sbs
-	// Game mode (New 3DS, stream.ts): the least delay -- and 2D at 60 a second (a 3D picture is
-	// twice the decoding; the depth model sets 2D to 3D's pace)
+	// Game mode (New 3DS, stream.ts): the least delay -- 60 pictures a second, 3D too (every
+	// stage that waits a picture waits half as long; the depth model still sets 2D to 3D's pace)
 	game := r.URL.Query().Get("game") == "1" && strings.HasSuffix(r.URL.Path, ".ts")
-	if game && !conv && !stereo && !sbs {
+	if game {
 		fps = 60
 	}
 	if conv { // the depth model sets the pace
@@ -147,8 +147,11 @@ func (s *Server) mirrorJob(w http.ResponseWriter, r *http.Request, stereo bool) 
 	if game {
 		j.T0Ms = time.Now().UnixMilli()
 	}
-	if fps == 60 {
-		j.Kbps = 1200 // twice the pictures of the usual 900k at 30
+	if game && fps > 30 { // more pictures, more bits: 2D 1200k (900k at 30), 3D 2400k (1600k-2000k at 30)
+		j.Kbps = 1200
+		if stereo || sbs || conv {
+			j.Kbps = 2400
+		}
 	}
 	return j, true
 }

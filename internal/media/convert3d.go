@@ -58,7 +58,7 @@ func (t *Tool) Transcode3D(ctx context.Context, j Job, moflex bool, q int, newCo
 	if num <= 0 || den <= 0 {
 		num, den = 24000, 1001
 	}
-	if float64(num)/float64(den) > 30.5 {
+	if float64(num)/float64(den) > 30.5 && !j.Game { // (Game mode mirroring: up to 60 for the least delay)
 		den *= 2
 	}
 
@@ -161,7 +161,12 @@ func (t *Tool) Transcode3D(ctx context.Context, j Job, moflex bool, q int, newCo
 		if asel != "" {
 			ea = append(ea, "-c:a", "aac", "-ac", "2", "-ar", "48000", "-b:a", "128k")
 		}
-		ea = append(ea, "-shortest", "-f", "mpegts", "-muxdelay", "0", "-muxpreload", "0", "pipe:1")
+		if !(j.Live != nil && j.Game) {
+			// (Game mode: no -shortest -- it buffers up to 10 s to find the shorter stream, and
+			// with the sound stamped by the clock it waited all of it: 3D started 10 s late)
+			ea = append(ea, "-shortest")
+		}
+		ea = append(ea, "-f", "mpegts", "-muxdelay", "0", "-muxpreload", "0", "pipe:1")
 	}
 	ec := exec.CommandContext(ctx, enc, ea...)
 	hideWindow(ec)

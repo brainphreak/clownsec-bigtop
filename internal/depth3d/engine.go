@@ -113,8 +113,22 @@ func (e *Engine) Preload(more ...int) {
 			if t < 0 {
 				continue
 			}
-			if _, err := e.session(t, 400, 224); err != nil {
+			s, err := e.session(t, 400, 224)
+			if err != nil {
 				log.Printf("2D to 3D: %v", err)
+				continue
+			}
+			// one picture through it now: DirectML builds its GPU work on the first run, which
+			// held the first 2D-to-3D stream after a start for ~10 s
+			t0 := time.Now()
+			out := make([]float32, s.W*s.H)
+			s.mu.Lock()
+			err = s.Run(out)
+			s.mu.Unlock()
+			if err != nil {
+				log.Printf("2D to 3D: warming up: %v", err)
+			} else {
+				log.Printf("2D to 3D: warmed up in %v", time.Since(t0).Round(100*time.Millisecond))
 			}
 		}
 	}()

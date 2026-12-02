@@ -119,7 +119,9 @@ func gameOut(j Job) []string {
 	if j.Live == nil || !j.Game || j.T0Ms <= 0 {
 		return nil
 	}
-	return []string{"-output_ts_offset", fmt.Sprintf("-%.3f", float64(j.T0Ms)/1000)}
+	// each picture's length in its PES header: the 3DS can use a picture the moment it is in,
+	// instead of waiting for the next one to start (a whole picture's time)
+	return []string{"-output_ts_offset", fmt.Sprintf("-%.3f", float64(j.T0Ms)/1000), "-omit_video_pes_length", "0"}
 }
 
 // liveOut: output options for a live job -- no waiting to fill buffers.
