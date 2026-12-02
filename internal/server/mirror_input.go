@@ -81,6 +81,9 @@ func (s *Server) MirrorInput(msg string, from *net.UDPAddr) string {
 	if strings.HasPrefix(msg, "BTKEY ") {
 		return mirrorKey(strings.TrimPrefix(msg, "BTKEY "))
 	}
+	if strings.HasPrefix(msg, "BTPAD ") {
+		return padPacket(strings.TrimPrefix(msg, "BTPAD "))
+	}
 	f := strings.Fields(strings.TrimPrefix(msg, "BTIN "))
 	if len(f) < 5 {
 		return ""
