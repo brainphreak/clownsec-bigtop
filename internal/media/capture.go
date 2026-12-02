@@ -12,12 +12,13 @@ import (
 
 // Screen is one display that can be mirrored.
 type Screen struct {
-	N       int    `json:"n"`
-	Name    string `json:"name"`
-	X, Y    int    `json:"-"`
-	W       int    `json:"w"`
-	H       int    `json:"h"`
-	Primary bool   `json:"primary,omitempty"`
+	N       int     `json:"n"`
+	Name    string  `json:"name"`
+	X, Y    int     `json:"-"`
+	W       int     `json:"w"`
+	H       int     `json:"h"`
+	Primary bool    `json:"primary,omitempty"`
+	Mon     uintptr `json:"-"` // Windows: the monitor's handle (picks its Desktop Duplication output)
 }
 
 // Capture is a live input: FFmpeg input arguments for the picture and, optionally, the sound.
