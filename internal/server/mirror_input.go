@@ -78,6 +78,9 @@ func (s *Server) MirrorInput(msg string, from *net.UDPAddr) string {
 	if !home {
 		return ""
 	}
+	if strings.HasPrefix(msg, "BTTIME ") { // the 3DS syncing its clock to this one: "BTTIME <seq> <unix ms>"
+		return "BTTIME " + strings.TrimSpace(strings.TrimPrefix(msg, "BTTIME ")) + " " + strconv.FormatInt(time.Now().UnixMilli(), 10)
+	}
 	if strings.HasPrefix(msg, "BTKEY ") {
 		return mirrorKey(strings.TrimPrefix(msg, "BTKEY "))
 	}

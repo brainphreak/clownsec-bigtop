@@ -26,6 +26,7 @@ type Job struct {
 	DurMs   int64    // stop after this much video (0 = to the end); the speed test
 	Live    *Capture // mirroring: read this live source instead of Path (Media describes it)
 	Game    bool     // mirroring in Game mode: the least delay (see liveEnc)
+	T0Ms    int64    // Game mode: the stream's time 0 as a Unix time in ms (its timestamps count from it)
 }
 
 // Size is the frame the 3DS gets: the source's shape (its pixel aspect applied), shrunk to fit
@@ -110,6 +111,7 @@ func Args(j Job) []string {
 		"-bufsize", fmt.Sprintf("%dk", kbps*2), "-g", "48")
 	a = append(a, liveEnc(j, kbps)...)
 	a = append(a, liveOut(j)...)
+	a = append(a, gameOut(j)...)
 	if asel != "" {
 		// stereo: a 5.1 track otherwise comes out as 6-channel AAC, which the 3DS plays as silence
 		a = append(a, "-c:a", "aac", "-ac", "2", "-ar", "48000", "-b:a", "128k")

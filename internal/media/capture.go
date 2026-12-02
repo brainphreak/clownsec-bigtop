@@ -110,8 +110,17 @@ var LiveIn = []string{"-probesize", "32", "-analyzeduration", "0", "-fflags", "n
 // ~0.7-1 s. Lined up by the clock, a picture waits only for the sound's few ms on the way.
 var (
 	wallClock = []string{"-use_wallclock_as_timestamps", "1"}
-	gameClock = []string{"-copyts", "-start_at_zero"}
+	gameClock = []string{"-copyts"}
 )
+
+// gameOut: Game mode's timestamps count from j.T0Ms (a Unix time the 3DS is told), so the 3DS can
+// tell how old each picture is when it shows it -- the clock-stamped times less T0.
+func gameOut(j Job) []string {
+	if j.Live == nil || !j.Game || j.T0Ms <= 0 {
+		return nil
+	}
+	return []string{"-output_ts_offset", fmt.Sprintf("-%.3f", float64(j.T0Ms)/1000)}
+}
 
 // liveOut: output options for a live job -- no waiting to fill buffers.
 func liveOut(j Job) []string {

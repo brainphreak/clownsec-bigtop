@@ -83,6 +83,9 @@ func (s *Server) apiStream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer done()
+	if j.Game && j.T0Ms > 0 { // the 3DS measures each picture's age from it (with BTTIME)
+		w.Header().Set("X-BigTop-T0", strconv.FormatInt(j.T0Ms, 10))
+	}
 	w.Header().Set("Content-Type", "video/mp2t")
 	w.Header().Set("Cache-Control", "no-store")
 	conv := s.wants3D(r)

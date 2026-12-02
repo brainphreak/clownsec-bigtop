@@ -157,6 +157,7 @@ func (t *Tool) Transcode3D(ctx context.Context, j Job, moflex bool, q int, newCo
 			"-bufsize", fmt.Sprintf("%dk", kbps*2), "-g", "48")
 		ea = append(ea, liveEnc(j, kbps)...)
 		ea = append(ea, liveOut(j)...)
+		ea = append(ea, gameOut(j)...)
 		if asel != "" {
 			ea = append(ea, "-c:a", "aac", "-ac", "2", "-ar", "48000", "-b:a", "128k")
 		}

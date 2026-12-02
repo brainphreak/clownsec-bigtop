@@ -47,7 +47,7 @@ func Serve(port int, who func() Answer, input func(msg string, from *net.UDPAddr
 			return err
 		}
 		if input != nil && (strings.HasPrefix(string(buf[:n]), InputPrefix) || strings.HasPrefix(string(buf[:n]), KeyPrefix) ||
-			strings.HasPrefix(string(buf[:n]), PadPrefix)) {
+			strings.HasPrefix(string(buf[:n]), PadPrefix) || strings.HasPrefix(string(buf[:n]), "BTTIME ")) {
 			if ans := input(string(buf[:n]), from); ans != "" {
 				pc.WriteToUDP([]byte(ans), from)
 			}

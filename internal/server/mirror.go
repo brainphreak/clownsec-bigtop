@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/brainphreak/clownsec-bigtop/internal/media"
 )
@@ -143,6 +144,9 @@ func (s *Server) mirrorJob(w http.ResponseWriter, r *http.Request, stereo bool) 
 		smallSendBuffer(r)
 	}
 	j = media.Job{Path: "screen", Live: c, Media: media.LiveMedia(sc, c), Stereo: stereo || sbs, Audio: -1, Burn: -1, Game: game}
+	if game {
+		j.T0Ms = time.Now().UnixMilli()
+	}
 	if fps == 60 {
 		j.Kbps = 1200 // twice the pictures of the usual 900k at 30
 	}
