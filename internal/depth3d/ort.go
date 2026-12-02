@@ -269,9 +269,13 @@ func (r *Runtime) NewSession(model []byte, inName, outName string, h, w int, gpu
 		// DirectML wants sequential execution and no memory pattern
 		r.call(fnSetSessionExecutionMode, *opts, ortSequential)
 		r.call(fnDisableMemPattern, *opts)
-		st, _, _ := purego.SyscallN(r.appendDML, *opts, 0)
+		devID, gpuName := dmlAdapter() // the high-performance chip on a laptop with two
+		st, _, _ := purego.SyscallN(r.appendDML, *opts, uintptr(devID))
 		if derr := r.status(st); derr == nil { // status frees st: read it once
 			dev = "DirectML"
+			if gpuName != "" {
+				dev = "DirectML (" + gpuName + ")"
+			}
 		} else {
 			// no DirectX 12 graphics (or its driver is too old): the processor, and why -- shown with the
 			// speed test, as a silent fallback looks like Big Top ignoring the graphics chip
