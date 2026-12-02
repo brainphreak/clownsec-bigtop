@@ -117,6 +117,12 @@ func (s *Server) mirrorJob(w http.ResponseWriter, r *http.Request, stereo bool) 
 	}
 	fps := 30
 	conv := r.URL.Query().Get("conv3d") == "1" && !sbs
+	// Game mode (New 3DS, stream.ts): the least delay -- and 2D at 60 a second (a 3D picture is
+	// twice the decoding; the depth model sets 2D to 3D's pace)
+	game := r.URL.Query().Get("game") == "1" && strings.HasSuffix(r.URL.Path, ".ts")
+	if game && !conv && !stereo && !sbs {
+		fps = 60
+	}
 	if conv { // the depth model sets the pace
 		if f := s.Cfg.Snapshot().Depth3DFps; f > 0 && int(f*0.85) < fps {
 			fps = max(12, int(f*0.85))
@@ -130,7 +136,10 @@ func (s *Server) mirrorJob(w http.ResponseWriter, r *http.Request, stereo bool) 
 	// cursor=0: the 3DS's mouse is off -- no pointer sitting over the picture (players from before
 	// the switch don't send it and keep the pointer)
 	c := s.Media.ScreenCapture(sc, fps, s.loopbackIn(r), r.URL.Query().Get("cursor") != "0")
-	j = media.Job{Path: "screen", Live: c, Media: media.LiveMedia(sc, c), Stereo: stereo || sbs, Audio: -1, Burn: -1}
+	j = media.Job{Path: "screen", Live: c, Media: media.LiveMedia(sc, c), Stereo: stereo || sbs, Audio: -1, Burn: -1, Game: game}
+	if fps == 60 {
+		j.Kbps = 1200 // twice the pictures of the usual 900k at 30
+	}
 	return j, true
 }
 

@@ -25,6 +25,7 @@ type Job struct {
 	Kbps    int      // video bitrate (0 = the default for the size)
 	DurMs   int64    // stop after this much video (0 = to the end); the speed test
 	Live    *Capture // mirroring: read this live source instead of Path (Media describes it)
+	Game    bool     // mirroring in Game mode: the least delay (see liveEnc)
 }
 
 // Size is the frame the 3DS gets: the source's shape (its pixel aspect applied), shrunk to fit
@@ -104,15 +105,13 @@ func Args(j Job) []string {
 		"-c:v", "libx264", "-preset", "veryfast", "-profile:v", "high", "-level", "4.0",
 		"-b:v", fmt.Sprintf("%dk", kbps), "-maxrate", fmt.Sprintf("%dk", kbps*3/2),
 		"-bufsize", fmt.Sprintf("%dk", kbps*2), "-g", "48")
-	if j.Live != nil {
-		a = append(a, liveX264...)
-	}
+	a = append(a, liveEnc(j, kbps)...)
 	a = append(a, liveOut(j)...)
 	if asel != "" {
 		// stereo: a 5.1 track otherwise comes out as 6-channel AAC, which the 3DS plays as silence
 		a = append(a, "-c:a", "aac", "-ac", "2", "-ar", "48000", "-b:a", "128k")
 	}
-	return append(a, "-f", "mpegts", "-muxdelay", "0", "pipe:1")
+	return append(a, "-f", "mpegts", "-muxdelay", "0", "-muxpreload", "0", "pipe:1")
 }
 
 // Transcode runs a job, writing the stream to w until it ends or ctx is cancelled (the 3DS
@@ -243,3 +242,19 @@ func (t *Tool) ExtractSub(path string, index int, codec, out string) error {
 // does 25+ of a movie's single-slice ones -- mirroring fell behind and restarted every ~10 s.
 // Two frame threads instead: plenty for 3DS sizes, two pictures of delay at most.
 var liveX264 = []string{"-tune", "zerolatency", "-x264-params", "sliced-threads=0:threads=2"}
+
+// liveEnc: the encoder settings a live job adds (after the usual ones, which they override).
+// Game mode trades a little picture quality for delay: one encoder thread (each frame thread
+// holds a picture back), a rate buffer of about a tenth of a second so a busy scene doesn't
+// arrive as a burst the 3DS waits through, and a keyframe every two seconds (the player jumps
+// to the newest one when it falls behind).
+func liveEnc(j Job, kbps int) []string {
+	if j.Live == nil {
+		return nil
+	}
+	if !j.Game {
+		return liveX264
+	}
+	return []string{"-tune", "zerolatency", "-x264-params", "sliced-threads=0:threads=1",
+		"-maxrate", fmt.Sprintf("%dk", kbps), "-bufsize", fmt.Sprintf("%dk", max(kbps/8, 100)), "-g", "120"}
+}

@@ -149,14 +149,12 @@ func (t *Tool) Transcode3D(ctx context.Context, j Job, moflex bool, q int, newCo
 			"-c:v", "libx264", "-preset", "veryfast", "-profile:v", "high", "-level", "4.0",
 			"-b:v", fmt.Sprintf("%dk", kbps), "-maxrate", fmt.Sprintf("%dk", kbps*3/2),
 			"-bufsize", fmt.Sprintf("%dk", kbps*2), "-g", "48")
-		if j.Live != nil {
-			ea = append(ea, liveX264...)
-		}
+		ea = append(ea, liveEnc(j, kbps)...)
 		ea = append(ea, liveOut(j)...)
 		if asel != "" {
 			ea = append(ea, "-c:a", "aac", "-ac", "2", "-ar", "48000", "-b:a", "128k")
 		}
-		ea = append(ea, "-shortest", "-f", "mpegts", "-muxdelay", "0", "pipe:1")
+		ea = append(ea, "-shortest", "-f", "mpegts", "-muxdelay", "0", "-muxpreload", "0", "pipe:1")
 	}
 	ec := exec.CommandContext(ctx, enc, ea...)
 	hideWindow(ec)
