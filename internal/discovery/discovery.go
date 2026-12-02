@@ -28,6 +28,9 @@ const InputPrefix = "BTIN "
 // "BTKEY <token> <seq> T <text>" / "BTKEY <token> <seq> K <key>" -- also handed to input.
 const KeyPrefix = "BTKEY "
 
+// PadPrefix starts a mirroring controller packet (the 3DS as an Xbox 360 controller): also input.
+const PadPrefix = "BTPAD "
+
 // Serve answers discovery questions until the socket fails. who is called per question so a
 // renamed server answers with its new name; input (may be nil) gets mirroring input packets and
 // may answer one (the pointer's place).
@@ -43,7 +46,8 @@ func Serve(port int, who func() Answer, input func(msg string, from *net.UDPAddr
 		if err != nil {
 			return err
 		}
-		if input != nil && (strings.HasPrefix(string(buf[:n]), InputPrefix) || strings.HasPrefix(string(buf[:n]), KeyPrefix)) {
+		if input != nil && (strings.HasPrefix(string(buf[:n]), InputPrefix) || strings.HasPrefix(string(buf[:n]), KeyPrefix) ||
+			strings.HasPrefix(string(buf[:n]), PadPrefix)) {
 			if ans := input(string(buf[:n]), from); ans != "" {
 				pc.WriteToUDP([]byte(ans), from)
 			}
