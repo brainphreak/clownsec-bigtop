@@ -98,11 +98,17 @@ func (t *Tool) Transcode3D(ctx context.Context, j Job, moflex bool, q int, newCo
 	if j.Live != nil {
 		ea = append(ea, LiveIn...)
 	}
+	if j.Live != nil && j.Game { // the pictures stamped as they come out of the converter
+		ea = append(ea, gameClock...)
+		ea = append(ea, wallClock...)
+	}
 	ea = append(ea, "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", fmt.Sprintf("%dx%d", sbsW, sbsH),
 		"-framerate", fmt.Sprintf("%d/%d", num, den), "-i", "pipe:0")
 	audio := pickAudio(j)
 	ein0, _, asel := srcIn(j, 1, false, true, audio)
-	ein0 = plainClock(ein0)          // the pictures come through the pipe timed from 0: the sound too
+	if !(j.Live != nil && j.Game) {
+		ein0 = plainClock(ein0) // the pictures come through the pipe timed from 0: the sound too
+	}
 	if j.Live == nil || asel != "" { // a file is opened for its sound; a live source only if it has some
 		ea = append(ea, ein0...)
 	}

@@ -84,6 +84,9 @@ func Args(j Job) []string {
 		}
 	}
 	a := []string{"-hide_banner", "-nostdin", "-v", "error"}
+	if j.Live != nil && j.Game {
+		a = append(a, gameClock...)
+	}
 	in, vsel, asel := srcIn(j, 0, true, true, audio)
 	a = append(a, in...)
 

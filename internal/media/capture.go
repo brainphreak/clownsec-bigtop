@@ -61,6 +61,9 @@ func srcIn(j Job, base int, video, sound bool, audio int) (args []string, v, a s
 		n := base
 		if video {
 			args = append(args, LiveIn...)
+			if j.Game {
+				args = append(args, wallClock...)
+			}
 			args = append(args, c.Video...)
 			v = fmt.Sprintf("%d:v:0", n)
 			if c.Muxed && sound && audio >= 0 {
@@ -90,6 +93,17 @@ func srcIn(j Job, base int, video, sound bool, audio int) (args []string, v, a s
 // 5 s before it begins (the formats here are all given), and the screen grabber's pictures queue
 // up meanwhile and are sent afterwards: 2D to 3D mirroring ran ~9 s behind the computer.
 var LiveIn = []string{"-probesize", "32", "-analyzeduration", "0", "-fflags", "nobuffer"}
+
+// Game mode's clock: the picture and the computer's sound each stamped with the time they arrive
+// (wallClock on the picture; the sound always has it), kept as they are (-copyts) from the earlier
+// of the two (-start_at_zero). Counted each from its own first piece instead, the sound -- which
+// starts later, Big Top opening Windows' sound first -- sat behind the picture by that start-up
+// gap, and FFmpeg holds a picture until the sound of the same moment is in: every picture waited
+// ~0.7-1 s. Lined up by the clock, a picture waits only for the sound's few ms on the way.
+var (
+	wallClock = []string{"-use_wallclock_as_timestamps", "1"}
+	gameClock = []string{"-copyts", "-start_at_zero"}
+)
 
 // liveOut: output options for a live job -- no waiting to fill buffers.
 func liveOut(j Job) []string {

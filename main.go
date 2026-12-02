@@ -229,7 +229,7 @@ func main() {
 		store.Save()
 		appExit(0)
 	}()
-	hs := &http.Server{Handler: srv.Handler(), ReadHeaderTimeout: 20 * time.Second}
+	hs := &http.Server{Handler: srv.Handler(), ReadHeaderTimeout: 20 * time.Second, ConnContext: server.WithConn}
 	if err := hs.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		fatal("server: %v", err)
 	}
