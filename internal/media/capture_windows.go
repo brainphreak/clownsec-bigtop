@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"os/exec"
+	"runtime"
 	"sync"
 	"syscall"
 	"time"
@@ -55,6 +56,8 @@ type monitorInfoEx struct {
 // screens: every monitor, in real pixels (per-monitor DPI aware, like FFmpeg's gdigrab), the main
 // one first.
 func screens() []Screen {
+	runtime.LockOSThread() // the awareness is the OS thread's: the goroutine must not move off it
+	defer runtime.UnlockOSThread()
 	if pSetThreadDpiAwarenessContext.Find() == nil {
 		old, _, _ := pSetThreadDpiAwarenessContext.Call(^uintptr(3)) // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 (-4)
 		defer pSetThreadDpiAwarenessContext.Call(old)

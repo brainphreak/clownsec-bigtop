@@ -3,6 +3,7 @@
 package server
 
 import (
+	"runtime"
 	"syscall"
 	"unicode/utf16"
 	"unsafe"
@@ -13,10 +14,20 @@ const mouseSupported = true
 var (
 	pSendInput            = syscall.NewLazyDLL("user32.dll").NewProc("SendInput")
 	pGetPhysicalCursorPos = syscall.NewLazyDLL("user32.dll").NewProc("GetPhysicalCursorPos")
+	pSetThreadDpiAware    = syscall.NewLazyDLL("user32.dll").NewProc("SetThreadDpiAwarenessContext")
 )
 
-// pointerAt: the pointer in real pixels (the screens are listed in real pixels too).
+// pointerAt: the pointer in real pixels (the screens are listed in real pixels too). Since
+// Windows 8.1 even GetPhysicalCursorPos answers in the calling thread's DPI terms: Big Top isn't
+// DPI aware, so at 150% scaling a 4K screen's pointer came back in 2560x1440 units and the 3DS
+// drew it stopping two thirds of the way across. Per-monitor aware for the call, on one OS thread.
 func pointerAt() (int, int, bool) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	if pSetThreadDpiAware.Find() == nil {
+		old, _, _ := pSetThreadDpiAware.Call(^uintptr(3)) // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 (-4)
+		defer pSetThreadDpiAware.Call(old)
+	}
 	var pt struct{ X, Y int32 }
 	if r, _, _ := pGetPhysicalCursorPos.Call(uintptr(unsafe.Pointer(&pt))); r == 0 {
 		return 0, 0, false
