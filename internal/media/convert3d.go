@@ -133,7 +133,10 @@ func (t *Tool) Transcode3D(ctx context.Context, j Job, moflex bool, q int, newCo
 			ea = append(ea, "-c:a", "pcm_s16le", "-ar", "44100", "-ac", "2", "-mo_audio", "adpcm")
 		}
 		ea = append(ea, liveOut(j)...)
-		ea = append(ea, "-shortest", "-mo_live", "1", "-f", "moflex", "pipe:1")
+		if j.Live == nil { // (live: never -- it buffers to find the shorter stream, and live never ends)
+			ea = append(ea, "-shortest")
+		}
+		ea = append(ea, "-mo_live", "1", "-f", "moflex", "pipe:1")
 		cmdEnv = append(os.Environ(), moflexEnv...)
 		if t.FastMoflex() {
 			cmdEnv = append(cmdEnv, moflexFastSubme)
