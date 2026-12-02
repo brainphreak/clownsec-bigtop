@@ -154,6 +154,7 @@ func (s *Server) adState(w http.ResponseWriter, r *http.Request) {
 		"tmdbOn": !c.TMDBOff, "tmdbOwnKey": c.TMDBKey != "", // the key itself never leaves Big Top
 		"remoteOn": c.RemoteOn, "remoteKey": c.RemoteKey, "remoteLocked": len(lockedOut()),
 		"mirrorOn": c.MirrorOn, "screens": len(media.Screens()),
+		"depth3dTests": c.Depth3DTests, "mirror3dFps": c.Mirror3DFps,
 	})
 }
 
@@ -218,6 +219,8 @@ func (s *Server) adSettings(w http.ResponseWriter, r *http.Request) {
 		RemoteOn         *bool   `json:"remoteOn"`
 		RemoteKey        *string `json:"remoteKey"` // the user's own; "" = a random one
 		MirrorOn         *bool   `json:"mirrorOn"`
+		Depth3DSize      *string `json:"depth3dSize"` // a depth size by hand: "448", "392", "322", "midas"
+		Mirror3DFps      *int    `json:"mirror3dFps"` // 0, 15, 20, 24, 30
 	}
 	if err := readJSON(r, &in); err != nil {
 		bad(w, err.Error())
@@ -232,6 +235,7 @@ func (s *Server) adSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		key = k
 	}
+	newTier := -2
 	err := s.Cfg.Update(func(c *config.Config) {
 		if in.Name != nil && strings.TrimSpace(*in.Name) != "" {
 			c.Name = strings.TrimSpace(*in.Name)
@@ -258,6 +262,21 @@ func (s *Server) adSettings(w http.ResponseWriter, r *http.Request) {
 		if key != "" {
 			c.RemoteKey = key
 		}
+		if in.Mirror3DFps != nil && (*in.Mirror3DFps == 0 || *in.Mirror3DFps == 15 || *in.Mirror3DFps == 20 ||
+			*in.Mirror3DFps == 24 || *in.Mirror3DFps == 30) {
+			c.Mirror3DFps = *in.Mirror3DFps
+		}
+		if in.Depth3DSize != nil && c.Depth3D != "" && *in.Depth3DSize != c.Depth3D && tierNum(*in.Depth3DSize) >= 0 {
+			// a size by hand: its measured speeds come with it (the 3DS offers 2D to 3D by them);
+			// one the test didn't reach keeps the old numbers -- a lighter size is only faster
+			c.Depth3D = *in.Depth3DSize
+			for _, t := range c.Depth3DTests {
+				if t.Tier == c.Depth3D {
+					c.Depth3DFps, c.Depth3DOld, c.Depth3DNew = t.Fps, t.Old, t.New
+				}
+			}
+			newTier = tierNum(c.Depth3D)
+		}
 		if in.MirrorOn != nil {
 			c.MirrorOn = *in.MirrorOn
 		}
@@ -267,6 +286,10 @@ func (s *Server) adSettings(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	})
+	if newTier >= 0 && err == nil && s.Depth3D != nil {
+		s.Depth3D.SetTier(newTier)
+		log.Printf("2D to 3D: depth size %q chosen in Settings", tierName(newTier))
+	}
 	if err == nil {
 		c := s.Cfg.Snapshot()
 		s.Media.SetFastMoflex(c.UseFast())

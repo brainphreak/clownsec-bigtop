@@ -42,7 +42,12 @@ type Config struct {
 	// the browser's own depth size (its eyes are bigger, its encode heavier) and its measured speed
 	Depth3DWeb    string  `json:"depth3dWeb,omitempty"`
 	Depth3DWebSpd float64 `json:"depth3dWebSpd,omitempty"`
-	SetupDone     bool    `json:"setupDone,omitempty"` // the first-run setup (speed tests, 2D to 3D) was run
+	// every depth size the last 2D-to-3D test measured (Settings lets a size be picked by hand: a
+	// lighter one leaves the graphics card to a game), and a cap on 2D-to-3D mirroring's pictures a
+	// second (0 = as fast as the depth model allows)
+	Depth3DTests []Depth3DTier `json:"depth3dTests,omitempty"`
+	Mirror3DFps  int           `json:"mirror3dFps,omitempty"`
+	SetupDone    bool          `json:"setupDone,omitempty"` // the first-run setup (speed tests, 2D to 3D) was run
 	// TMDB: missing movie / show info from The Movie Database -- on unless TMDBOff, through
 	// clownsec.com unless TMDBKey (the user's own v3 API key or v4 read-access token)
 	TMDBOff bool   `json:"tmdbOff,omitempty"`
@@ -188,6 +193,15 @@ func (c *Config) Update(f func(*Config)) error {
 	return c.Save()
 }
 
+// Depth3DTier is one depth size's 2D-to-3D test: the converter alone (pictures a second) and whole
+// Old / New 3DS streams (x real time; 0 = not run).
+type Depth3DTier struct {
+	Tier string  `json:"tier"` // "448", "392", "322", "midas"
+	Fps  float64 `json:"fps"`
+	Old  float64 `json:"old,omitempty"`
+	New  float64 `json:"new,omitempty"`
+}
+
 // Snapshot is a copy safe to read without the lock.
 func (c *Config) Snapshot() Config {
 	c.mu.Lock()
@@ -196,6 +210,7 @@ func (c *Config) Snapshot() Config {
 		EncodeMode: c.EncodeMode, Auto3D: c.Auto3D, AutoVer: c.AutoVer,
 		Depth3D: c.Depth3D, Depth3DFps: c.Depth3DFps, Depth3DOld: c.Depth3DOld, Depth3DNew: c.Depth3DNew,
 		Depth3DWeb: c.Depth3DWeb, Depth3DWebSpd: c.Depth3DWebSpd,
+		Depth3DTests: append([]Depth3DTier(nil), c.Depth3DTests...), Mirror3DFps: c.Mirror3DFps,
 		SetupDone: c.SetupDone, TMDBOff: c.TMDBOff, TMDBKey: c.TMDBKey,
 		RemoteOn: c.RemoteOn, RemoteKey: c.RemoteKey, MirrorOn: c.MirrorOn}
 }

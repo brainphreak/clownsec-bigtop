@@ -164,9 +164,9 @@ func (t *Tool) Transcode3D(ctx context.Context, j Job, moflex bool, q int, newCo
 		if asel != "" {
 			ea = append(ea, "-c:a", "aac", "-ac", "2", "-ar", "48000", "-b:a", "128k")
 		}
-		if !(j.Live != nil && j.Game) {
-			// (Game mode: no -shortest -- it buffers up to 10 s to find the shorter stream, and
-			// with the sound stamped by the clock it waited all of it: 3D started 10 s late)
+		if j.Live == nil {
+			// (live: no -shortest -- it buffers up to 10 s to find the shorter stream, and a live
+			// stream never ends: Game mode's 3D started 10 s late, a 15-a-second cap never started)
 			ea = append(ea, "-shortest")
 		}
 		ea = append(ea, "-f", "mpegts", "-muxdelay", "0", "-muxpreload", "0", "pipe:1")

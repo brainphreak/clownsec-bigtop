@@ -962,6 +962,7 @@ function settingsDialog() {
     <p class="hint">2D to 3D: ${state.depth3d ? 'on (' + esc(state.depth3d === 'midas' ? 'MiDaS' : 'depth size ' + state.depth3d) + ')' : 'off'} ·
       <a href="#" id="wizard" style="color:var(--accent2)">${state.depth3d ? 'test again' : 'set up'}</a>
       ${state.depth3d ? '· <a href="#" id="d3off" style="color:var(--accent2)">turn off</a>' : ''}</p>
+    ${state.depth3d ? d3Choices(state) : ''}
     <label><input type="checkbox" id="stmdb" style="width:auto" ${state.tmdbOn ? 'checked' : ''}>
       Fill in missing movie and TV info and posters from TMDB</label>
     <div class="hint">For videos the Clownsec catalog doesn't know: found by the IMDb id in a folder or file name
@@ -1037,6 +1038,7 @@ function settingsDialog() {
   $('#xsave').onclick = async () => {
     const k = $('#stmdbkey').value.trim();
     const body = { name: $('#sname').value, allowRemoteAdmin: $('#sremote').checked, remoteOn: $('#sremoteon').checked, mirrorOn: $('#smirror').checked, encodeMode: $('#smode').value, tmdbOn: $('#stmdb').checked };
+    if ($('#sdepth')) { body.depth3dSize = $('#sdepth').value; body.mirror3dFps = +$('#smir3d').value; }
     if ($('#sremoteon').checked && $('#srkey')) body.remoteKey = $('#srkey').value;
     if (k) body.tmdbKey = k.toLowerCase() === 'none' ? '' : k; // empty: keep what is set
     try { await api('PUT', '/admin/api/settings', body); close(); refresh(); }
@@ -1044,6 +1046,22 @@ function settingsDialog() {
   };
 }
 
+
+// 2D to 3D by hand: a lighter depth size, or fewer pictures a second when mirroring, leave the
+// graphics card more room (a heavy game alongside 3D mirroring)
+function d3Choices(st) {
+  const tests = st.depth3dTests || [];
+  const sizes = [['448', 'Finest (448)'], ['392', 'Fine (392)'], ['322', 'Lighter (322)'], ['midas', 'Lightest (MiDaS)']];
+  const speed = (t) => { const r = tests.find(x => x.tier === t); return r ? ` -- ${Math.round(r.fps)} pictures/s here` : ''; };
+  const opt = (v, l, cur) => `<option value="${v}" ${cur === v ? 'selected' : ''}>${esc(l)}</option>`;
+  const rates = [[0, 'As fast as it goes'], [30, '30 a second'], [24, '24 a second'], [20, '20 a second'], [15, '15 a second']];
+  return `<div style="max-width:420px"><label for="sdepth">2D to 3D depth size</label>
+      <select id="sdepth">${sizes.map(([v, l]) => opt(v, l + speed(v), st.depth3d)).join('')}</select></div>
+    <div style="max-width:420px"><label for="smir3d">2D to 3D mirroring, pictures a second at most</label>
+      <select id="smir3d">${rates.map(([v, l]) => `<option value="${v}" ${(st.mirror3dFps || 0) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+    <div class="hint">Playing a demanding game with 3D on? A lighter depth size, or fewer pictures a second, leaves
+      the graphics card more room for the game (the 3D gets a little rougher, or the picture a little less smooth).</div>`;
+}
 
 // ---------- first-run setup: the computer's speed, and 2D to 3D ----------
 // Opens by itself the first time (state.setupDone false) and from Settings. Everything it measures

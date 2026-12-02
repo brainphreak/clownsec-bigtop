@@ -50,6 +50,19 @@ var d3t = struct {
 	t d3Test
 }{}
 
+// tierNum: a depth size's setting name as the engine's tier (-1: not one)
+func tierNum(name string) int {
+	if name == "midas" {
+		return 0
+	}
+	for _, t := range d3Tiers {
+		if strconv.Itoa(t) == name {
+			return t
+		}
+	}
+	return -1
+}
+
 func tierName(t int) string {
 	switch t {
 	case 0:
@@ -139,6 +152,12 @@ func (s *Server) runDepth3DTest() {
 		return
 	}
 	s.Cfg.Update(func(c *config.Config) {
+		c.Depth3DTests = nil // every size measured: Settings can pick one by hand
+		for _, r := range res {
+			if r.Error == "" && r.Fps > 0 {
+				c.Depth3DTests = append(c.Depth3DTests, config.Depth3DTier{Tier: tierName(r.Tier), Fps: r.Fps, Old: r.Old, New: r.New})
+			}
+		}
 		c.Depth3D, c.Depth3DFps, c.Depth3DOld, c.Depth3DNew = tierName(pick.Tier), pick.Fps, pick.Old, pick.New
 		c.Depth3DWeb, c.Depth3DWebSpd = "", 0
 		if pick.Tier < 0 {

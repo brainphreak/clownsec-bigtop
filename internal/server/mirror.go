@@ -124,9 +124,13 @@ func (s *Server) mirrorJob(w http.ResponseWriter, r *http.Request, stereo bool) 
 	if game {
 		fps = 60
 	}
-	if conv { // the depth model sets the pace
-		if f := s.Cfg.Snapshot().Depth3DFps; f > 0 && int(f*0.85) < fps {
+	if conv { // the depth model sets the pace -- and the Settings cap, if set (room for a game)
+		cs := s.Cfg.Snapshot()
+		if f := cs.Depth3DFps; f > 0 && int(f*0.85) < fps {
 			fps = max(12, int(f*0.85))
+		}
+		if cs.Mirror3DFps > 0 && cs.Mirror3DFps < fps {
+			fps = cs.Mirror3DFps
 		}
 	}
 	// an Old 3DS decodes two pictures per frame in 3D: at 30 a second it falls behind, and a
