@@ -173,6 +173,23 @@ func (t *Tool) Transcode3D(ctx context.Context, j Job, moflex bool, q int, newCo
 	if err := dec.Start(); err != nil {
 		return err
 	}
+	var src io.Reader = dout
+	if j.Live != nil {
+		// the encoder opens the computer's sound the moment it starts, but the screen grabber takes
+		// a moment to deliver its first picture -- and each counts its time from its own first
+		// piece, so starting both together put the sound that far ahead of the picture. Start
+		// the encoder (and so the sound) when the first picture is here.
+		br := bufio.NewReaderSize(dout, fw*fh*3*2)
+		if _, err := br.Peek(fw * fh * 3); err != nil {
+			cancel()
+			dec.Wait()
+			if ctx.Err() != nil && decErr.Len() == 0 {
+				return nil // stopped before it began
+			}
+			return fmt.Errorf("decode: %s", strings.TrimSpace(decErr.String()))
+		}
+		src = br
+	}
 	if err := ec.Start(); err != nil {
 		cancel()
 		dec.Wait()
@@ -182,7 +199,7 @@ func (t *Tool) Transcode3D(ctx context.Context, j Job, moflex bool, q int, newCo
 	// 2. convert, frame by frame, between the two
 	convErr := make(chan error, 1)
 	if j.Live != nil {
-		go liveConvert(dout, ein, conv, fw*fh*3, num, den, cancel, convErr)
+		go liveConvert(src, ein, conv, fw*fh*3, num, den, cancel, convErr)
 	} else {
 		go func() {
 			defer ein.Close()
