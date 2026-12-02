@@ -136,6 +136,9 @@ func (s *Server) mirrorJob(w http.ResponseWriter, r *http.Request, stereo bool) 
 	// cursor=0: the 3DS's mouse is off -- no pointer sitting over the picture (players from before
 	// the switch don't send it and keep the pointer)
 	c := s.Media.ScreenCapture(sc, fps, s.loopbackIn(r), r.URL.Query().Get("cursor") != "0")
+	if r.URL.Query().Get("sound") == "0" { // the picture alone
+		c.Audio, c.Muxed = nil, false
+	}
 	if game {
 		smallSendBuffer(r)
 	}

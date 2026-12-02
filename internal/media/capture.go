@@ -73,6 +73,14 @@ func srcIn(j Job, base int, video, sound bool, audio int) (args []string, v, a s
 		}
 		if sound && !c.Muxed && c.Audio != nil && audio >= 0 {
 			args = append(args, LiveIn...)
+			if j.Game {
+				// the computer's sound reaches FFmpeg ~0.16 s after the moment it belongs to, and
+				// FFmpeg holds each picture until it has the sound for that moment: measured, the
+				// picture took 0.30 s through Big Top with sound and 0.14 s without. Stamped a
+				// little later, the sound never looks behind and no picture waits for it (the Game
+				// mode player plays the sound as it comes, not timed to the picture).
+				args = append(args, "-itsoffset", "0.2")
+			}
 			args = append(args, c.Audio...)
 			a = fmt.Sprintf("%d:a:0", n)
 		}
