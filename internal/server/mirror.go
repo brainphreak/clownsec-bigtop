@@ -164,6 +164,6 @@ func (s *Server) loopbackIn(r *http.Request) []string {
 	}
 	// wall-clock timestamps, like the screen grabber's: counted from 0 they'd sit seconds apart and
 	// FFmpeg would hold the picture back to line them up
-	return []string{"-thread_queue_size", "1024", "-use_wallclock_as_timestamps", "1", "-f", "s16le", "-ar", fmt.Sprint(loopbackRate()), "-ac", "2",
+	return []string{"-use_wallclock_as_timestamps", "1", "-f", "s16le", "-ar", fmt.Sprint(loopbackRate()), "-ac", "2",
 		"-i", fmt.Sprintf("http://127.0.0.1:%d/api/mirror/sound.pcm", s.Cfg.Snapshot().Port)}
 }

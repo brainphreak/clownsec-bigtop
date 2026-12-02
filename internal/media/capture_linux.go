@@ -17,7 +17,7 @@ func screens() []Screen {
 
 func (t *Tool) screenInput(s Screen, fps int, cursor string) []string {
 	d := os.Getenv("DISPLAY")
-	a := []string{"-thread_queue_size", "4", "-f", "x11grab", "-framerate", fmt.Sprint(fps), "-draw_mouse", cursor}
+	a := []string{"-f", "x11grab", "-framerate", fmt.Sprint(fps), "-draw_mouse", cursor}
 	if s.W > 0 && s.H > 0 {
 		a = append(a, "-video_size", fmt.Sprintf("%dx%d", s.W, s.H))
 	}
@@ -26,5 +26,5 @@ func (t *Tool) screenInput(s Screen, fps int, cursor string) []string {
 
 // soundInput: what the computer plays, from PulseAudio / PipeWire's monitor of the default output.
 func soundInput() []string {
-	return []string{"-thread_queue_size", "1024", "-f", "pulse", "-i", "@DEFAULT_MONITOR@"}
+	return []string{"-f", "pulse", "-i", "@DEFAULT_MONITOR@"}
 }

@@ -272,7 +272,7 @@ func (t *Tool) transcodeMoflex(ctx context.Context, j Job, layout string, q int,
 		capt.Stderr = &limited{&captErr, 4096}
 		capt.WaitDelay = 3 * time.Second
 		lj := *j.Live
-		lj.Video, lj.Audio, lj.Muxed = []string{"-thread_queue_size", "64", "-f", "nut", "-i", "pipe:0"}, nil, muxed
+		lj.Video, lj.Audio, lj.Muxed = []string{"-f", "nut", "-i", "pipe:0"}, nil, muxed
 		j.Live = &lj
 	}
 	cmd := exec.CommandContext(ctx, enc, MoflexArgs(j, layout, q)...)

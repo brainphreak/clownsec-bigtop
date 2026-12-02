@@ -103,6 +103,10 @@ func srcIn(j Job, base int, video, sound bool, audio int) (args []string, v, a s
 // up meanwhile and are sent afterwards: 2D to 3D mirroring ran ~9 s behind the computer.
 var LiveIn = []string{"-probesize", "32", "-analyzeduration", "0", "-fflags", "nobuffer"}
 
+// (No -thread_queue_size on live inputs: newer FFmpeg takes it only as an output option and
+// refused to open the screen at all -- "cannot be applied to input url ddagrab=..." -- so mirroring
+// never started there. FFmpeg's own queue is short enough for these.)
+
 // Game mode's clock: the picture and the computer's sound each stamped with the time they arrive
 // (wallClock on the picture; the sound always has it), kept as they are (-copyts) from the earlier
 // of the two (-start_at_zero). Counted each from its own first piece instead, the sound -- which

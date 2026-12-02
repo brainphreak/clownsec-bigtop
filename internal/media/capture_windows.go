@@ -106,11 +106,11 @@ func (t *Tool) screenInput(s Screen, fps int, cursor string) []string {
 			idx = ddaOutput(s.Mon)
 		}
 		if idx >= 0 {
-			return []string{"-thread_queue_size", "4", "-f", "lavfi", "-i",
+			return []string{"-f", "lavfi", "-i",
 				fmt.Sprintf("ddagrab=output_idx=%d:framerate=%d:draw_mouse=%s,hwdownload,format=bgra", idx, fps, cursor)}
 		}
 	}
-	return []string{"-thread_queue_size", "4", "-f", "gdigrab", "-framerate", fmt.Sprint(fps), "-draw_mouse", cursor,
+	return []string{"-f", "gdigrab", "-framerate", fmt.Sprint(fps), "-draw_mouse", cursor,
 		"-offset_x", fmt.Sprint(s.X), "-offset_y", fmt.Sprint(s.Y), "-video_size", fmt.Sprintf("%dx%d", s.W, s.H), "-i", "desktop"}
 }
 
