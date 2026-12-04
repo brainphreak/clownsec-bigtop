@@ -132,6 +132,47 @@ func (s *Server) adDepth3DInstall(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]bool{"started": true})
 }
 
+// the bigger depth models, downloaded from Settings: sharper Small sizes, and the Large model
+var (
+	d3MoreSmall = []int{518, 644, 770, 924, 1008, 1344}
+	d3Large     = []int{depth3d.LargeTier + 448, depth3d.LargeTier + 518, depth3d.LargeTier + 644,
+		depth3d.LargeTier + 770, depth3d.LargeTier + 924, depth3d.LargeTier + 1008}
+)
+
+// POST /admin/api/depth3d/more {"large": bool}: download the bigger models, then test again (the
+// new ones may be picked), in the background
+func (s *Server) adDepth3DMore(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Large bool `json:"large"`
+	}
+	readJSON(r, &in)
+	st := s.Depth3D.Pk.Status()
+	if !st.Supported {
+		bad(w, "2D to 3D isn't available for this computer ("+depth3d.Platform()+").")
+		return
+	}
+	tiers := append(append([]int{}, d3Tiers...), d3MoreSmall...)
+	if in.Large {
+		tiers = append(tiers, d3Large...)
+	}
+	go func() {
+		if err := s.Depth3D.Pk.Install(tiers, st.MiDaS); err != nil {
+			log.Printf("2D to 3D: download: %v", err)
+			return
+		}
+		d3t.Lock()
+		busy := d3t.t.Running
+		if !busy {
+			d3t.t = d3Test{Running: true, Step: "Getting ready"}
+		}
+		d3t.Unlock()
+		if !busy {
+			s.runDepth3DTest()
+		}
+	}()
+	writeJSON(w, map[string]bool{"started": true})
+}
+
 // POST /admin/api/depth3d/test: measure, pick and save, in the background
 func (s *Server) adDepth3DTest(w http.ResponseWriter, r *http.Request) {
 	d3t.Lock()

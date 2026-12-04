@@ -60,6 +60,7 @@ func (s *Server) adminRoutes(m *http.ServeMux) {
 	a("GET /admin/api/depth3d", s.adDepth3D)
 	a("POST /admin/api/depth3d/install", s.adDepth3DInstall)
 	a("POST /admin/api/depth3d/test", s.adDepth3DTest)
+	a("POST /admin/api/depth3d/more", s.adDepth3DMore)
 	a("POST /admin/api/depth3d/off", s.adDepth3DOff)
 	a("POST /admin/api/setup/done", s.adSetupDone)
 	a("POST /admin/api/remote/unlock", s.adRemoteUnlock)

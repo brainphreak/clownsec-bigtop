@@ -1033,6 +1033,15 @@ function setPanes() {
         <p style="margin:12px 0 0"><button class="small ${st.depth3d ? '' : 'primary'}" id="wizard">${st.depth3d ? 'Test again' : 'Set up 2D to 3D'}</button>
           ${st.depth3d ? '<button class="small" id="d3off">Turn off</button>' : ''}</p></div>
       ${st.depth3d ? `
+      <div class="sec"><h4>More depth models</h4>
+        <div class="hint">Sharper models for computers with more graphics power. After downloading, Big Top tests
+          again and picks what this computer keeps up with.</div>
+        <div class="kv" style="margin-top:8px"><span>Installed</span><span>${models.map(m => esc(m.label.replace('Distill-Any-Depth ', ''))).join(', ') || 'none'}</span></div>
+        <p style="margin:12px 0 0">${['518', '644', '770', '924', '1008', '1344'].every(t => models.some(m => m.tier === t)) ? '' :
+            '<button class="small" id="d3more">Download sharper Small models (about 300 MB)</button>'}
+          ${['10448', '10518', '10644', '10770', '10924', '11008'].every(t => models.some(m => m.tier === t)) ? '<span class="hint">All models are installed.</span>' :
+            '<button class="small" id="d3large">Download the Large model too (about 4 GB, for a strong graphics card)</button>'}</p>
+        <div class="hint" id="d3dl" style="margin-top:6px"></div></div>
       <div class="sec"><h4>Choose by hand</h4>
         <div class="row2">
           <div><label for="sdepth">3DS depth model</label>
@@ -1129,6 +1138,21 @@ function settingsDialog(tab) {
     } catch (x) { res.textContent = x.message; }
   };
   $('#wizard').onclick = () => { setdlg.close(); setupWizard(); };
+  const more = async large => {
+    try { await api('POST', '/admin/api/depth3d/more', { large }); } catch (x) { $('#d3dl').textContent = x.message; return; }
+    const tick = async () => {
+      if (!setdlg.open || !$('#d3dl')) return;
+      const d = await api('GET', '/admin/api/depth3d');
+      const p = d.packages || {}, t = d.test || {};
+      if (p.state === 'downloading') $('#d3dl').textContent = `Downloading ${p.what || ''}… ${p.total ? Math.round(100 * p.done / p.total) : 0}%`;
+      else if (t.running) $('#d3dl').textContent = 'Testing: ' + (t.step || '…');
+      else { $('#d3dl').textContent = p.error ? 'Download failed: ' + p.error : 'Done.'; if (!p.error) { await loadState(); settingsDialog('d3'); } return; }
+      setTimeout(tick, 1500);
+    };
+    setTimeout(tick, 800);
+  };
+  if ($('#d3more')) $('#d3more').onclick = () => more(false);
+  if ($('#d3large')) $('#d3large').onclick = () => more(true);
   if ($('#d3off')) $('#d3off').onclick = async () => { await api('POST', '/admin/api/depth3d/off'); await loadState(); settingsDialog(); };
   const wireKey = () => {
     if ($('#snetip')) {
