@@ -1,7 +1,6 @@
 package media
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"errors"
@@ -69,7 +68,9 @@ type WebJob struct {
 }
 
 // the browser's 2D-to-3D eye size: sharper than the 3DS's 400x240, still quick to convert
-const WebEyeW, WebEyeH = 640, 360
+// WebEyeW, WebEyeH: the browser's 2D-to-3D eye at most (the whole 1080p picture: the depth on the
+// graphics chip and the eyes on the processor overlap, pipe3d.go)
+const WebEyeW, WebEyeH = 1920, 1080
 
 // StartMs is where in the film the job starts.
 func (j WebJob) StartMs() int64 { return int64(j.Seg) * SegSec * 1000 }
@@ -301,7 +302,7 @@ func (t *Tool) webTranscode3D(ctx context.Context, j WebJob, dir, ff string) err
 		ea = append(ea, "-map", fmt.Sprintf("1:%d", a))
 	}
 	ea = append(ea, "-sn", "-dn",
-		"-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-maxrate", "6M", "-bufsize", "12M",
+		"-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-maxrate", "14M", "-bufsize", "28M",
 		"-profile:v", "high", "-pix_fmt", "yuv420p", "-force_key_frames", fmt.Sprintf("expr:gte(t,n_forced*%d)", SegSec),
 		"-c:a", "aac", "-ac", "2", "-ar", "48000", "-b:a", "160k", "-shortest",
 		"-output_ts_offset", fmt.Sprintf("%.3f", start),
@@ -329,24 +330,12 @@ func (t *Tool) webTranscode3D(ctx context.Context, j WebJob, dir, ff string) err
 	convErr := make(chan error, 1)
 	go func() {
 		defer ein.Close()
-		r := bufio.NewReaderSize(dout, fw*fh*3*2)
-		img := make([]byte, fw*fh*3)
-		sbs := make([]byte, 2*fw*fh*3)
-		for {
-			if _, err := io.ReadFull(r, img); err != nil {
-				convErr <- nil
-				return
-			}
-			if err := conv.Frame(img, sbs); err != nil {
-				convErr <- err
-				cancel()
-				return
-			}
-			if _, err := ein.Write(sbs); err != nil {
-				convErr <- nil
-				return
-			}
+		// depth of the next frames while this one's eyes are drawn (pipe3d.go)
+		err := convertFrames(ctx, dout, conv, fw*fh*3, 2*fw*fh*3, func(b []byte) error { _, err := ein.Write(b); return err })
+		if err != nil {
+			cancel()
 		}
+		convErr <- err
 	}()
 	eerr := enc.Wait()
 	cancel()

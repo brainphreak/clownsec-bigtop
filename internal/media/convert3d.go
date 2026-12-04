@@ -216,24 +216,12 @@ func (t *Tool) Transcode3D(ctx context.Context, j Job, moflex bool, q int, newCo
 	} else {
 		go func() {
 			defer ein.Close()
-			r := bufio.NewReaderSize(dout, fw*fh*3*2)
-			img := make([]byte, fw*fh*3)
-			sbs := make([]byte, sbsW*sbsH*3)
-			for {
-				if _, err := io.ReadFull(r, img); err != nil {
-					convErr <- nil // the end of the video (or the decode stopped)
-					return
-				}
-				if err := conv.Frame(img, sbs); err != nil {
-					convErr <- err
-					cancel()
-					return
-				}
-				if _, err := ein.Write(sbs); err != nil {
-					convErr <- nil // the encoder stopped (the 3DS went away)
-					return
-				}
+			// depth of the next frames while this one's eyes are drawn (pipe3d.go)
+			err := convertFrames(ctx, dout, conv, fw*fh*3, sbsW*sbsH*3, func(b []byte) error { _, err := ein.Write(b); return err })
+			if err != nil {
+				cancel()
 			}
+			convErr <- err
 		}()
 	}
 	eerr := ec.Wait()
