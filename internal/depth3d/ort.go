@@ -283,7 +283,7 @@ func (r *Runtime) NewSession(model []byte, inName, outName string, h, w int, gpu
 			log.Printf("depth3d: DirectML unavailable, using the processor: %v", derr)
 		}
 	} else if gpu && r.appendCoreML != 0 {
-		if r.coreml(*opts) == nil {
+		if r.coreml(*opts, fmt.Sprintf("%dx%d-%d", h, w, len(model))) == nil {
 			dev = "CoreML"
 		} else if st, _, _ := purego.SyscallN(r.appendCoreML, *opts, coremlFlagCreateMLProgram); r.status(st) == nil {
 			dev = "CoreML"
@@ -314,15 +314,18 @@ func (r *Runtime) NewSession(model []byte, inName, outName string, h, w int, gpu
 
 // coreml: the CoreML provider through the generic call, which takes its options as strings -- the
 // ML Program format on every compute unit (Neural Engine + GPU + CPU), and the compiled-model cache.
-func (r *Runtime) coreml(opts uintptr) error {
+func (r *Runtime) coreml(opts uintptr, key string) error {
 	units := r.Units
 	if units == "" {
 		units = "ALL"
 	}
 	kv := [][2]string{{"ModelFormat", "MLProgram"}, {"MLComputeUnits", units}}
 	if r.CacheDir != "" {
-		os.MkdirAll(r.CacheDir, 0o755)
-		kv = append(kv, [2]string{"ModelCacheDirectory", r.CacheDir})
+		// a folder per model (size and input): a model without its own COREML_CACHE_KEY gets one from
+		// its graph, the same for every size of the same model -- one size then loads another's
+		dir := filepath.Join(r.CacheDir, key)
+		os.MkdirAll(dir, 0o755)
+		kv = append(kv, [2]string{"ModelCacheDirectory", dir})
 	}
 	var keep [][]byte
 	keys, vals := make([]uintptr, len(kv)), make([]uintptr, len(kv))
