@@ -70,7 +70,14 @@ func (s *Server) Handler() http.Handler {
 	s.adminRoutes(m)
 	// ---- the phone apps (iPhone, Android) and the VR / XR player ----
 	if s.App != nil {
-		m.Handle("/app/", http.StripPrefix("/app", s.App))
+		app := http.StripPrefix("/app", s.App)
+		m.HandleFunc("/app/", func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == http.MethodGet && headset(r) && r.TLS == nil && (r.URL.Path == "/app/" || r.URL.Path == "/app/index.html") {
+				s.toSecureApp(w, r, r.URL.RequestURI())
+				return
+			}
+			app.ServeHTTP(w, r)
+		})
 		m.Handle("GET /app", http.RedirectHandler("/app/", http.StatusMovedPermanently))
 	}
 	return logRequests(s.remoteGate(m))

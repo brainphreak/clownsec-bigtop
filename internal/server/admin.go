@@ -104,6 +104,11 @@ func isLocal(r *http.Request) bool {
 }
 
 func (s *Server) page(w http.ResponseWriter, r *http.Request) {
+	// a VR headset: straight to the VR player (on the secure port: browsers only allow VR there)
+	if headset(r) {
+		s.toSecureApp(w, r, "/app/")
+		return
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Write(web.Index)

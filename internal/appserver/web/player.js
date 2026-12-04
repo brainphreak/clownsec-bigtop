@@ -22,8 +22,18 @@ const elemFS = !!(document.fullscreenEnabled || document.webkitFullscreenEnabled
 const cv = byId('cv'), vid = byId('vid');
 const gl = cv.getContext('webgl', { xrCompatible: true, antialias: false, alpha: false, premultipliedAlpha: false });
 
-const VS = `attribute vec2 pos; uniform mat4 mvp; varying vec2 uv;
-void main() { uv = vec2(pos.x * 0.5 + 0.5, 0.5 - pos.y * 0.5); gl_Position = mvp * vec4(pos, 0.0, 1.0); }`;
+// shape (VR, vr.js): half width, half height and distance of the screen in metres, and 1 when it is
+// curved (around the viewer); 0 0 0 0 = the picture as it is (the page)
+const VS = `attribute vec2 pos; uniform mat4 mvp; uniform vec4 shape; varying vec2 uv;
+void main() {
+  uv = vec2(pos.x * 0.5 + 0.5, 0.5 - pos.y * 0.5);
+  vec4 p = vec4(pos, 0.0, 1.0);
+  if (shape.z > 0.0) {
+    if (shape.w > 0.5) { float a = pos.x * shape.x / shape.z; p = vec4(shape.z * sin(a), pos.y * shape.y, -shape.z * cos(a), 1.0); }
+    else p = vec4(pos.x * shape.x, pos.y * shape.y, -shape.z, 1.0);
+  }
+  gl_Position = mvp * p;
+}`;
 const FS = `precision highp float;
 varying vec2 uv;
 uniform sampler2D tex;
@@ -86,7 +96,7 @@ if (gl) {
   gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FS));
   gl.linkProgram(prog);
   gl.useProgram(prog);
-  ['mvp', 'tex', 'lay', 'outEye', 'swapEyes', 'cfrac', 'texel', 'strength', 'conv', 'border'].forEach(n => U[n] = gl.getUniformLocation(prog, n));
+  ['mvp', 'shape', 'tex', 'lay', 'outEye', 'swapEyes', 'cfrac', 'texel', 'strength', 'conv', 'border'].forEach(n => U[n] = gl.getUniformLocation(prog, n));
   quad = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, quad);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
@@ -148,6 +158,7 @@ function setCommon(si) {
   gl.uniform1f(U.strength, P.strength / 100);
   gl.uniform1f(U.conv, P.conv);
   gl.uniform1f(U.border, 0.04);
+  gl.uniform4f(U.shape, 0, 0, 0, 0);
 }
 
 // a picture of shape ar fitted (letterboxed) into a box
@@ -190,78 +201,7 @@ function loop() {
   }
 }
 
-// ---------------------------------------------------------------- WebXR theater
-const xr = { session: null, ref: null, dist: ls.get('xr.dist', 3), size: ls.get('xr.size', 4), lastSeek: 0 };
-
-function mul(a, b) {  // column-major 4x4
-  const o = new Float32Array(16);
-  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) {
-    let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k]; o[c * 4 + r] = s;
-  }
-  return o;
-}
-
-async function xrCheck() {
-  if (!navigator.xr) return false;
-  try { return await navigator.xr.isSessionSupported('immersive-vr'); } catch { return false; }
-}
-
-async function enterVR() {
-  if (xr.session) { xr.session.end(); return; }
-  const s = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor'] });
-  await gl.makeXRCompatible();
-  s.updateRenderState({ baseLayer: new XRWebGLLayer(s, gl) });
-  xr.ref = await s.requestReferenceSpace('local');
-  xr.session = s;
-  s.addEventListener('end', () => { xr.session = null; byId('pVR').textContent = 'Enter VR'; requestAnimationFrame(loop); });
-  s.addEventListener('select', () => togglePlay());
-  byId('pVR').textContent = 'Exit VR';
-  vid.play().catch(() => { });
-  s.requestAnimationFrame(xrFrame);
-}
-
-function xrInput(frame) {
-  const now = performance.now();
-  for (const src of xr.session.inputSources) {
-    const gp = src.gamepad;
-    if (!gp || gp.axes.length < 4) continue;
-    const x = gp.axes[2], y = gp.axes[3];
-    if (src.handedness === 'right') {
-      if (Math.abs(x) > 0.8 && now - xr.lastSeek > 600) { xr.lastSeek = now; seekBy(x > 0 ? 10000 : -10000); }
-      if (Math.abs(y) > 0.3) xr.dist = Math.min(15, Math.max(1, xr.dist + y * 0.03));
-    } else if (src.handedness === 'left') {
-      if (Math.abs(y) > 0.3) xr.size = Math.min(20, Math.max(1, xr.size - y * 0.05));
-      if (Math.abs(x) > 0.3) setStrength(Math.min(8, Math.max(0, P.strength + x * 0.03)));
-    }
-  }
-  ls.set('xr.dist', xr.dist); ls.set('xr.size', xr.size);
-}
-
-function xrFrame(t, frame) {
-  const s = xr.session;
-  if (!s) return;
-  s.requestAnimationFrame(xrFrame);
-  xrInput(frame);
-  const pose = frame.getViewerPose(xr.ref);
-  const layer = s.renderState.baseLayer;
-  gl.bindFramebuffer(gl.FRAMEBUFFER, layer.framebuffer);
-  gl.clearColor(0, 0, 0, 1);
-  gl.clear(gl.COLOR_BUFFER_BIT);
-  if (!pose) return;
-  upload();
-  if (!haveFrame) return;
-  const si = srcInfo();
-  setCommon(si);
-  const w = xr.size, h = w / si.ar;
-  const model = new Float32Array([w / 2, 0, 0, 0, 0, h / 2, 0, 0, 0, 0, 1, 0, 0, 0, -xr.dist, 1]);
-  for (const v of pose.views) {
-    const vp = layer.getViewport(v);
-    gl.viewport(vp.x, vp.y, vp.width, vp.height);
-    gl.uniformMatrix4fv(U.mvp, false, mul(v.projectionMatrix, mul(v.transform.inverse.matrix, model)));
-    gl.uniform1i(U.outEye, !si.stereo || P.view === '2d' ? 0 : v.eye === 'right' ? 2 : 1);
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-  }
-}
+// VR (WebXR): vr.js
 
 // ---------------------------------------------------------------- player
 const P = {
