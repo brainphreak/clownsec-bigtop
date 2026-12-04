@@ -88,7 +88,13 @@ func main() {
 	app := &appserver.Server{Cfg: appserver.LoadConfig(dir, snap.Depth3DWebTier()), Media: ff, Pk: d3.Pk, Engine: d3,
 		Streams: streams, Store: store, Scanner: sc, Posters: posters}
 	app.Jobs = stream.NewJobs(streams, dir, app.Resolve)
+	app.LiveTiers = srv.AppTiers
 	srv.App = app.Handler()
+	// a setup from before every depth model was timed: time them now (the phone apps are offered
+	// only those that keep up here)
+	if c := cfg.Snapshot(); c.SetupDone && len(c.Depth3DSpeeds) == 0 && len(d3.Pk.Status().Models) > 0 {
+		go func() { time.Sleep(15 * time.Second); srv.MeasureDepthModels() }()
+	}
 	srv.Quit = func() { store.Save(); appExit(0) }
 	srv.Restart = func(newPath string) error {
 		// the new build, with this run's options (and no second browser tab: the page reconnects)

@@ -179,6 +179,33 @@ func (e *Engine) Bench(tier, frames int) (fps float64, device string, err error)
 	return float64(frames) / tot.Seconds(), s.Device, nil
 }
 
+// Measure: Bench, then the model unloaded again unless it was loaded before (or is the one in use):
+// every installed size can be timed without all of them filling the graphics memory.
+func (e *Engine) Measure(tier, frames int) (float64, error) {
+	m, path, ok := e.Pk.Model(tier, 400, 224)
+	if !ok {
+		return 0, errors.New("the 2D-to-3D model isn't installed")
+	}
+	_ = m
+	e.mu.Lock()
+	had := e.sess[path] != nil
+	e.mu.Unlock()
+	fps, _, err := e.Bench(tier, frames)
+	if !had {
+		e.mu.Lock()
+		if s := e.sess[path]; s != nil && tier != e.tier {
+			delete(e.sess, path)
+			s.Close()
+		}
+		e.mu.Unlock()
+	}
+	return fps, err
+}
+
+// AppNeedFps: what a depth size must manage for the phone apps' streams (a 24 fps film with a
+// quarter to spare; their eyes are drawn alongside the depth, not after it)
+const AppNeedFps = 30.0
+
 // NeedFps: what a depth size must manage to be picked -- a 30 fps video (the most a stream sends)
 // with room for the encoder, which runs at the same time on the same computer.
 const NeedFps = 40.0

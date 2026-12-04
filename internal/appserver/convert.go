@@ -28,7 +28,7 @@ func (s *Server) Resolve(id string) (stream.Source, error) {
 
 // GET /api/convert: the queue
 func (s *Server) convList(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, map[string]any{"jobs": s.Jobs.List(), "models": modelChoices(s.Pk.Status())})
+	writeJSON(w, map[string]any{"jobs": s.Jobs.List(), "models": s.modelChoices()})
 }
 
 // POST /api/convert {id, tier, height, look}: make a 2D video 3D in full, ahead of time

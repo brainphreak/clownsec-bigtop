@@ -13,18 +13,19 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/brainphreak/clownsec-bigtop/internal/appserver/web"
 	"github.com/brainphreak/clownsec-bigtop/internal/depth3d"
 	"github.com/brainphreak/clownsec-bigtop/internal/library"
 	"github.com/brainphreak/clownsec-bigtop/internal/media"
 	"github.com/brainphreak/clownsec-bigtop/internal/poster"
 	"github.com/brainphreak/clownsec-bigtop/internal/scan"
 	"github.com/brainphreak/clownsec-bigtop/internal/stream"
-	"github.com/brainphreak/clownsec-bigtop/internal/appserver/web"
 )
 
 type Server struct {
@@ -37,6 +38,9 @@ type Server struct {
 	Scanner *scan.Scanner
 	Posters *poster.Store
 	Jobs    *stream.Jobs // 2D videos made 3D ahead of time
+	// LiveTiers: the depth sizes that keep up for 3D made while it plays here, sharpest first (nil:
+	// not known -- all of them)
+	LiveTiers func() []int
 
 	clientMu sync.Mutex
 	clients  map[string]*clientPlay // a phone's latest stream (one each)
@@ -175,7 +179,7 @@ func (s *Server) state(w http.ResponseWriter, r *http.Request) {
 		"depth":     s.Pk.Status(),
 		"device":    s.Engine.Device(),
 		"ready":     s.Engine.Ready(),
-		"models":    modelChoices(s.Pk.Status()),
+		"models":    s.modelChoices(),
 		"screens":   media.Screens(),
 		"libraries": s.libraries(),
 		"scan":      s.Scanner.Status(),
@@ -185,18 +189,47 @@ func (s *Server) state(w http.ResponseWriter, r *http.Request) {
 type choice struct {
 	Tier  int    `json:"tier"`
 	Label string `json:"label"`
+	Live  bool   `json:"live"` // keeps up for 3D made while it plays (all can make 3D versions ahead)
 }
 
-func modelChoices(st depth3d.Status) []choice {
+func (s *Server) modelChoices() []choice {
+	st := s.Pk.Status()
+	live := s.liveTiers()
 	var out []choice
 	for _, t := range st.Models {
-		out = append(out, choice{t, depth3d.TierLabel(t)})
+		out = append(out, choice{t, depth3d.TierLabel(t), live == nil || slices.Contains(live, t)})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Tier > out[j].Tier })
 	if st.MiDaS {
-		out = append(out, choice{0, "MiDaS (light)"})
+		out = append(out, choice{0, "MiDaS (light)", true})
 	}
 	return out
+}
+
+func (s *Server) liveTiers() []int {
+	if s.LiveTiers == nil {
+		return nil
+	}
+	return s.LiveTiers()
+}
+
+// liveTier: the depth size for 3D made while it plays -- the one asked for (-1 or none: the sharpest
+// that keeps up here) if it keeps up here, else the sharpest that does
+func (s *Server) liveTier(asked *int, own int) int {
+	live := s.liveTiers()
+	if len(live) == 0 {
+		if asked != nil && *asked >= 0 {
+			return *asked
+		}
+		return own
+	}
+	if asked != nil && *asked >= 0 {
+		if *asked == 0 || slices.Contains(live, *asked) {
+			return *asked
+		}
+		log.Printf("app: depth model %s is too slow on this computer: %s instead", depth3d.TierLabel(*asked), depth3d.TierLabel(live[0]))
+	}
+	return live[0]
 }
 
 func (s *Server) setConfig(w http.ResponseWriter, r *http.Request) {
@@ -336,7 +369,9 @@ func (s *Server) play(w http.ResponseWriter, r *http.Request) {
 	if opt.Height < 0 {
 		opt.Height = c.Height
 	}
-	if req.Tier != nil {
+	if opt.Depth && req.Version != "3d" {
+		opt.Tier = s.liveTier(req.Tier, c.Tier)
+	} else if req.Tier != nil {
 		opt.Tier = *req.Tier
 	}
 	if req.Audio != nil {

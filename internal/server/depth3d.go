@@ -249,7 +249,59 @@ func (s *Server) runDepth3DTest() {
 		s.Cfg.Update(func(c *config.Config) { c.Depth3DWeb, c.Depth3DWebSpd, c.Depth3DWebEye = tierName(wt), wspd, eye })
 		log.Printf("2D to 3D test: the browser uses %q at %dp (%.2fx)", tierName(wt), eye, wspd)
 	}
+	d3Step("Timing every depth model for the phone apps")
+	s.MeasureDepthModels()
 	finish(nil)
+}
+
+var measuring sync.Mutex
+
+// MeasureDepthModels times every installed depth size (each loaded, timed and unloaded again) and
+// keeps the numbers: the phone apps are offered only the ones that keep up here. Run after the
+// 2D-to-3D test, and at start when a setup from before has none.
+func (s *Server) MeasureDepthModels() {
+	if !measuring.TryLock() {
+		return
+	}
+	defer measuring.Unlock()
+	sp := map[string]float64{}
+	for _, t := range installedTiers(s.Depth3D.Pk.Status(), 0) {
+		fps, err := s.Depth3D.Measure(t, 10)
+		if err != nil {
+			log.Printf("2D to 3D: timing %s: %v", tierLabel(t), err)
+			continue
+		}
+		sp[tierName(t)] = fps
+		log.Printf("2D to 3D: %s manages %.0f frames a second here", tierLabel(t), fps)
+	}
+	s.Cfg.Update(func(c *config.Config) { c.Depth3DSpeeds = sp })
+}
+
+// AppTiers: the installed depth sizes that keep up for the phone apps, sharpest first (nil: not
+// timed yet -- every size is offered).
+func (s *Server) AppTiers() []int {
+	c := s.Cfg.Snapshot()
+	if len(c.Depth3DSpeeds) == 0 {
+		return nil
+	}
+	var out []int
+	for _, t := range installedTiers(s.Depth3D.Pk.Status(), 0) {
+		if c.Depth3DSpeeds[tierName(t)] >= depth3d.AppNeedFps {
+			out = append(out, t)
+		}
+	}
+	if len(out) == 0 { // nothing keeps up: the fastest, rather than nothing
+		best, bf := -1, 0.0
+		for n, f := range c.Depth3DSpeeds {
+			if t := tierNum(n); t > 0 && f > bf {
+				best, bf = t, f
+			}
+		}
+		if best > 0 {
+			out = []int{best}
+		}
+	}
+	return out
 }
 
 // depth3DTest: each installed size, finest first, until one streams fast enough for both kinds of

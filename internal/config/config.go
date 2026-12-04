@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -49,7 +50,10 @@ type Config struct {
 	// second (0 = as fast as the depth model allows)
 	Depth3DTests []Depth3DTier `json:"depth3dTests,omitempty"`
 	Mirror3DFps  int           `json:"mirror3dFps,omitempty"`
-	SetupDone    bool          `json:"setupDone,omitempty"` // the first-run setup (speed tests, 2D to 3D) was run
+	// Depth3DSpeeds: every installed depth size's converter frames a second (Engine.Bench), by
+	// tier name -- the phone apps are offered only the sizes that keep up
+	Depth3DSpeeds map[string]float64 `json:"depth3dSpeeds,omitempty"`
+	SetupDone     bool               `json:"setupDone,omitempty"` // the first-run setup (speed tests, 2D to 3D) was run
 	// TMDB: missing movie / show info from The Movie Database -- on unless TMDBOff, through
 	// clownsec.com unless TMDBKey (the user's own v3 API key or v4 read-access token)
 	TMDBOff bool   `json:"tmdbOff,omitempty"`
@@ -213,6 +217,7 @@ func (c *Config) Snapshot() Config {
 		Depth3D: c.Depth3D, Depth3DFps: c.Depth3DFps, Depth3DOld: c.Depth3DOld, Depth3DNew: c.Depth3DNew,
 		Depth3DWeb: c.Depth3DWeb, Depth3DWebSpd: c.Depth3DWebSpd, Depth3DWebEye: c.Depth3DWebEye,
 		Depth3DTests: append([]Depth3DTier(nil), c.Depth3DTests...), Mirror3DFps: c.Mirror3DFps,
-		SetupDone: c.SetupDone, TMDBOff: c.TMDBOff, TMDBKey: c.TMDBKey,
+		Depth3DSpeeds: maps.Clone(c.Depth3DSpeeds),
+		SetupDone:     c.SetupDone, TMDBOff: c.TMDBOff, TMDBKey: c.TMDBKey,
 		RemoteOn: c.RemoteOn, RemoteKey: c.RemoteKey, MirrorOn: c.MirrorOn}
 }
