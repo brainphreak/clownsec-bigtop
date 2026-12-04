@@ -376,7 +376,8 @@ func (s *Session) plan(src Source, opt Options) error {
 	kbps := int(float64(w*(h+dh)) * fps * 0.15 / 1000)
 	s.Kbps = max(3000, min(kbps, 60000))
 	is3D := opt.Layout != "" && opt.Layout != "2d"
-	if opt.Bake != "" && src.Live == nil && (opt.Depth || is3D) {
+	// a live screen made 3D can have its eyes drawn here too (a 3D screen is shown as it is)
+	if opt.Bake != "" && (opt.Depth || (is3D && src.Live == nil)) {
 		return s.planBake(src, opt)
 	}
 	return nil
@@ -400,6 +401,20 @@ func hlsArgs(dir string, live bool) []string {
 			"-hls_flags", "independent_segments+temp_file")
 	}
 	return append(a, filepath.Join(dir, "index.m3u8"))
+}
+
+// liveSound: a live sound input for an encoder whose picture comes through a pipe, timed from 0:
+// the sound too (wall-clock times would sit far apart, and FFmpeg would hold one back to line them up)
+func liveSound(in []string) []string {
+	var out []string
+	for i := 0; i < len(in); i++ {
+		if in[i] == "-use_wallclock_as_timestamps" {
+			i++
+			continue
+		}
+		out = append(out, in[i])
+	}
+	return out
 }
 
 // input: the source's ffmpeg input options (from opt.StartMs for a file)
@@ -537,15 +552,7 @@ func (m *Manager) runRGBD(ctx context.Context, s *Session, src Source, opt Optio
 	} else if src.Live != nil && src.LiveAudio != nil {
 		// the picture comes timed from 0 through the pipe: the sound too (wall-clock times would sit
 		// far apart, and FFmpeg would hold one back to line them up)
-		var in []string
-		for i := 0; i < len(src.LiveAudio); i++ {
-			if src.LiveAudio[i] == "-use_wallclock_as_timestamps" {
-				i++
-				continue
-			}
-			in = append(in, src.LiveAudio[i])
-		}
-		ea = append(ea, in...)
+		ea = append(ea, liveSound(src.LiveAudio)...)
 		ea = append(ea, "-map", "0:v", "-map", "1:a:0", "-c:a", "aac", "-b:a", "192k", "-ac", "2")
 	} else {
 		ea = append(ea, "-map", "0:v")

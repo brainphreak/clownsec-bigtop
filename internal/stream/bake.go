@@ -82,17 +82,22 @@ func (s *Session) planBake(src Source, opt Options) error {
 	if !bakes[opt.Bake] {
 		return fmt.Errorf("unknown 3D view %q", opt.Bake)
 	}
-	md := src.Media
 	lay := opt.Layout
 	if opt.Depth {
 		lay = "2d"
 	}
-	ar := eyeAspect(lay, md.W, md.H, md.SAR)
-	h := opt.Height
-	srcEyeH := md.H
-	if lay == "fou" {
-		srcEyeH = md.H / 2
+	var ar float64
+	var srcEyeH int
+	if src.Live != nil { // the screen, fitted into 16:9 (plan)
+		ar, srcEyeH = float64(s.W)/float64(s.H), s.H
+	} else {
+		md := src.Media
+		ar, srcEyeH = eyeAspect(lay, md.W, md.H, md.SAR), md.H
+		if lay == "fou" {
+			srcEyeH = md.H / 2
+		}
 	}
+	h := opt.Height
 	if h <= 0 || h > srcEyeH {
 		h = srcEyeH
 	}
@@ -161,10 +166,16 @@ func (m *Manager) runBaked3D(ctx context.Context, s *Session, src Source, opt Op
 	da := []string{"-hide_banner", "-nostdin", "-v", "error"}
 	da = append(da, input(src, opt)...)
 	chain := fmt.Sprintf("fps=%s,scale=%d:%d:flags=bicubic,setsar=1", s.Fps, W, H)
-	if src.Media.Interl {
-		chain = "yadif," + chain
+	vmap := "0:v:0"
+	if src.Live != nil {
+		chain = fmt.Sprintf("fps=%s,scale=%d:%d:force_original_aspect_ratio=decrease:flags=bicubic,pad=%d:%d:(ow-iw)/2:(oh-ih)/2,setsar=1", s.Fps, W, H, W, H)
+	} else {
+		if src.Media.Interl {
+			chain = "yadif," + chain
+		}
+		vmap = fmt.Sprintf("0:%d", src.Media.Video)
 	}
-	da = append(da, "-map", fmt.Sprintf("0:%d", src.Media.Video), "-vf", chain, "-an", "-sn", "-dn",
+	da = append(da, "-map", vmap, "-vf", chain, "-an", "-sn", "-dn",
 		"-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1")
 	dec := exec.CommandContext(ctx, ff, da...)
 	var decErr bytes.Buffer
@@ -176,7 +187,12 @@ func (m *Manager) runBaked3D(ctx context.Context, s *Session, src Source, opt Op
 	ea := []string{"-hide_banner", "-nostdin", "-v", "error",
 		"-f", "rawvideo", "-pix_fmt", "rgb24", "-s", fmt.Sprintf("%dx%d", 2*W, H), "-framerate", s.Fps, "-i", "pipe:0"}
 	ai := audioIndex(src, opt)
-	if ai >= 0 {
+	if src.Live != nil {
+		ai = -1
+		if src.LiveAudio != nil {
+			ea = append(ea, liveSound(src.LiveAudio)...)
+		}
+	} else if ai >= 0 {
 		ea = append(ea, input(src, opt)...)
 	}
 	if opt.Bake == "fsbs" {
@@ -187,9 +203,11 @@ func (m *Manager) runBaked3D(ctx context.Context, s *Session, src Source, opt Op
 	if ai >= 0 {
 		ea = append(ea, "-map", fmt.Sprintf("1:%d", ai), "-c:a", "aac", "-b:a", "192k", "-ac", "2")
 		ea = append(ea, media.Shortest(ff)...)
+	} else if src.Live != nil && src.LiveAudio != nil {
+		ea = append(ea, "-map", "1:a:0", "-c:a", "aac", "-b:a", "192k", "-ac", "2")
 	}
-	ea = append(ea, enc.Args(s.Kbps, gop(s, false), false)...)
-	ea = append(ea, hlsArgs(s.Dir, false)...)
+	ea = append(ea, enc.Args(s.Kbps, gop(s, s.Live), s.Live)...)
+	ea = append(ea, hlsArgs(s.Dir, s.Live)...)
 	encCmd := exec.CommandContext(ctx, ff, ea...)
 	var encErr bytes.Buffer
 	encCmd.Stderr = &encErr
@@ -209,7 +227,9 @@ func (m *Manager) runBaked3D(ctx context.Context, s *Session, src Source, opt Op
 	t0 := time.Now()
 	var st pipeStats
 	_, loopErr := pipeFrames(ctx, r, conv, W, H, &st, func(n int64) {
-		s.pace(ctx, n, s.fpsF())
+		if !s.Live { // a screen comes as fast as it is shown
+			s.pace(ctx, n, s.fpsF())
+		}
 		s.applyLook(&conv.S, &lookVer)
 		if n%30 == 0 && n > 0 {
 			el := time.Since(t0).Seconds()
