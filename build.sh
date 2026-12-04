@@ -20,6 +20,8 @@ for f in darwin_arm64/moflex-ffmpeg darwin_amd64/moflex-ffmpeg linux_amd64/mofle
 done
 rm -rf internal/media/encoder && mkdir -p internal/media/encoder && cp -R "$ENC/." internal/media/encoder/
 TAGS="-tags moflexenc"
+# the Mac's sound recorder for mirroring (needs Xcode's swiftc; else the copy in the repo is used)
+if command -v swiftc >/dev/null 2>&1; then tools/macsound/build.sh; fi
 rm -rf dist && mkdir -p dist
 # Windows: a tray app (-H windowsgui: no console window; -console brings one back)
 GOOS=windows GOARCH=amd64 go build $TAGS -trimpath -ldflags "$LDFLAGS -H windowsgui" -o "dist/ClownsecBigTop-$VERSION.exe" .

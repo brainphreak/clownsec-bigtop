@@ -221,8 +221,8 @@ func (s *Server) adSettings(w http.ResponseWriter, r *http.Request) {
 		RemoteOn         *bool   `json:"remoteOn"`
 		RemoteKey        *string `json:"remoteKey"` // the user's own; "" = a random one
 		MirrorOn         *bool   `json:"mirrorOn"`
-		Depth3DSize      *string `json:"depth3dSize"` // a depth size by hand: "448", "392", "322", "midas"
-		Mirror3DFps      *int    `json:"mirror3dFps"` // 0, 15, 20, 24, 30
+		Depth3DSize      *string `json:"depth3dSize"`    // a depth size by hand: "448", "392", "322", "midas"
+		Mirror3DFps      *int    `json:"mirror3dFps"`    // 0, 15, 20, 24, 30
 		Depth3DWebSize   *string `json:"depth3dWebSize"` // the browser's depth size by hand
 		Depth3DWebEye    *int    `json:"depth3dWebEye"`  // the browser's 2D-to-3D picture: 1080, 720, 360
 	}
