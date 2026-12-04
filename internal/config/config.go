@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 )
@@ -42,6 +43,7 @@ type Config struct {
 	// the browser's own depth size (its eyes are bigger, its encode heavier) and its measured speed
 	Depth3DWeb    string  `json:"depth3dWeb,omitempty"`
 	Depth3DWebSpd float64 `json:"depth3dWebSpd,omitempty"`
+	Depth3DWebEye int     `json:"depth3dWebEye,omitempty"` // the browser's 2D-to-3D eye height (0 = media.WebEyeH)
 	// every depth size the last 2D-to-3D test measured (Settings lets a size be picked by hand: a
 	// lighter one leaves the graphics card to a game), and a cap on 2D-to-3D mirroring's pictures a
 	// second (0 = as fast as the depth model allows)
@@ -81,16 +83,13 @@ func (c *Config) Depth3DWebTier() int {
 // Depth3DTier: the depth size as depth3d.Engine takes it (-1 = off, 0 = MiDaS).
 func (c *Config) Depth3DTier() int { return tierOf(c.Depth3D) }
 
+// tierOf: "midas" = 0, a Distill size ("448"; a Large one "10644") = itself, else -1 (off)
 func tierOf(v string) int {
-	switch v {
-	case "322":
-		return 322
-	case "392":
-		return 392
-	case "448":
-		return 448
-	case "midas":
+	if v == "midas" {
 		return 0
+	}
+	if n, err := strconv.Atoi(v); err == nil && n > 0 {
+		return n
 	}
 	return -1
 }
@@ -209,7 +208,7 @@ func (c *Config) Snapshot() Config {
 	return Config{Name: c.Name, ID: c.ID, Port: c.Port, AllowRemoteAdmin: c.AllowRemoteAdmin, FastMoflex: c.FastMoflex,
 		EncodeMode: c.EncodeMode, Auto3D: c.Auto3D, AutoVer: c.AutoVer,
 		Depth3D: c.Depth3D, Depth3DFps: c.Depth3DFps, Depth3DOld: c.Depth3DOld, Depth3DNew: c.Depth3DNew,
-		Depth3DWeb: c.Depth3DWeb, Depth3DWebSpd: c.Depth3DWebSpd,
+		Depth3DWeb: c.Depth3DWeb, Depth3DWebSpd: c.Depth3DWebSpd, Depth3DWebEye: c.Depth3DWebEye,
 		Depth3DTests: append([]Depth3DTier(nil), c.Depth3DTests...), Mirror3DFps: c.Mirror3DFps,
 		SetupDone: c.SetupDone, TMDBOff: c.TMDBOff, TMDBKey: c.TMDBKey,
 		RemoteOn: c.RemoteOn, RemoteKey: c.RemoteKey, MirrorOn: c.MirrorOn}

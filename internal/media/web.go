@@ -62,6 +62,7 @@ type WebJob struct {
 	// Conv: a 2D video converted to 3D as it plays (internal/depth3d): the picture goes through it
 	// and comes out full side-by-side (Frame "fsbs"), each eye at most WebEyeW x WebEyeH
 	Conv NewConverter3D
+	EyeH int // Conv: the eye's height at most (WebEyeHeights; 0 = WebEyeH), 16:9 wide
 	// DurMs / NoPace: the setup's speed test -- this much of the video, as fast as it goes
 	DurMs  int64
 	NoPace bool
@@ -71,6 +72,10 @@ type WebJob struct {
 // WebEyeW, WebEyeH: the browser's 2D-to-3D eye at most (the whole 1080p picture: the depth on the
 // graphics chip and the eyes on the processor overlap, pipe3d.go)
 const WebEyeW, WebEyeH = 1920, 1080
+
+// WebEyeHeights: the browser's 2D-to-3D picture sizes the test tries, biggest first (a slower
+// computer keeps up at a smaller one)
+var WebEyeHeights = []int{1080, 720, 360}
 
 // StartMs is where in the film the job starts.
 func (j WebJob) StartMs() int64 { return int64(j.Seg) * SegSec * 1000 }
@@ -240,7 +245,11 @@ func (t *Tool) webTranscode3D(ctx context.Context, j WebJob, dir, ff string) err
 		sar = 1
 	}
 	dw, dh := float64(m.W)*sar, float64(m.H)
-	f := min(float64(WebEyeW)/dw, float64(WebEyeH)/dh, 1)
+	eh := j.EyeH
+	if eh <= 0 {
+		eh = WebEyeH
+	}
+	f := min(float64(eh*16/9)/dw, float64(eh)/dh, 1)
 	fw, fh := int(dw*f)&^1, int(dh*f)&^1
 	if fw < 16 || fh < 16 {
 		return errors.New("the picture is too small to convert")
@@ -361,7 +370,7 @@ func (t *Tool) webTranscode3D(ctx context.Context, j WebJob, dir, ff string) err
 
 // SpeedWeb3D: how fast this computer makes a browser 2D-to-3D stream (x real time), over durMs
 // of the video, unpaced, into a scratch folder.
-func (t *Tool) SpeedWeb3D(ctx context.Context, m *library.Media, path string, conv NewConverter3D, durMs int64, limit time.Duration, scratch string) (float64, error) {
+func (t *Tool) SpeedWeb3D(ctx context.Context, m *library.Media, path string, conv NewConverter3D, eyeH int, durMs int64, limit time.Duration, scratch string) (float64, error) {
 	ff, _ := t.Paths()
 	if ff == "" {
 		return 0, errors.New("ffmpeg not found")
@@ -374,7 +383,7 @@ func (t *Tool) SpeedWeb3D(ctx context.Context, m *library.Media, path string, co
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	t0 := time.Now()
-	err = t.webTranscode3D(ctx, WebJob{Path: path, Media: m, Audio: -1, Frame: "fsbs", View: "fsbs", Conv: conv,
+	err = t.webTranscode3D(ctx, WebJob{Path: path, Media: m, Audio: -1, Frame: "fsbs", View: "fsbs", Conv: conv, EyeH: eyeH,
 		DurMs: durMs, NoPace: true}, dir, ff)
 	el := time.Since(t0)
 	if err != nil {

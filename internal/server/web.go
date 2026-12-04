@@ -360,6 +360,7 @@ func (s *Server) apiWeb(w http.ResponseWriter, r *http.Request) {
 			snap := s.Cfg.Snapshot()
 			wt := snap.Depth3DWebTier() // the browser's own depth size
 			j.Conv = func(w, h, ow, oh int) (media.Converter3D, error) { return s.Depth3D.ConverterAt(wt, w, h, ow, oh) }
+			j.EyeH = snap.Depth3DWebEye // the picture size the test found this computer keeps up with
 			j.Frame, out.Conv = "fsbs", true
 		}
 	}

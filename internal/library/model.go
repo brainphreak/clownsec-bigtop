@@ -201,7 +201,9 @@ type Track struct {
 }
 
 // Stereo3D: any of the 3D values.
-func Stereo3D(v string) bool { return v == "3d" || v == "hsbs" || v == "fsbs" || v == "hou" || v == "fou" }
+func Stereo3D(v string) bool {
+	return v == "3d" || v == "hsbs" || v == "fsbs" || v == "hou" || v == "fou"
+}
 
 // IsMoflex: a moflex carries its own 3D layout; other formats need half/full SBS said.
 func IsMoflex(path string) bool { return strings.EqualFold(filepath.Ext(path), ".moflex") }

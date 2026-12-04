@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"sort"
 	"strconv"
 	"sync"
 	"time"
@@ -19,8 +20,40 @@ import (
 // Old 3DS (moflex) and a New 3DS (H.264). The 3DS offers Play in 3D only where that came out at
 // least config.Depth3DMin times real time.
 
-// the depth sizes the setup downloads (Distill-Any-Depth input widths), finest first
+// the depth sizes the setup downloads (Distill-Any-Depth input widths), finest first; bigger ones
+// (and the Large model, tier depth3d.LargeTier+width) are used when installed (installedTiers)
 var d3Tiers = []int{448, 392, 322}
+
+// d3Max3DS: the finest depth worth it for a 3DS -- its eye is 400 wide; past ~1.5x that the depth
+// adds nothing it can show (the Large model's better shapes still count)
+const d3Max3DS = 644
+
+// installedTiers: the Distill sizes installed, finest first -- by width (resolution helps the most),
+// the Large model before the Small at the same width -- up to maxW wide (0 = any)
+func installedTiers(st depth3d.Status, maxW int) []int {
+	var out []int
+	for _, t := range st.Models {
+		if maxW == 0 || t%depth3d.LargeTier <= maxW {
+			out = append(out, t)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		wi, wj := out[i]%depth3d.LargeTier, out[j]%depth3d.LargeTier
+		if wi != wj {
+			return wi > wj
+		}
+		return out[i] > out[j]
+	})
+	return out
+}
+
+// tierLabel: a depth size for the test's steps
+func tierLabel(t int) string {
+	if t == 0 {
+		return "MiDaS"
+	}
+	return depth3d.TierLabel(t)
+}
 
 type d3Result struct {
 	Tier   int     `json:"tier"` // 0 = MiDaS
@@ -34,6 +67,7 @@ type d3Result struct {
 type d3Web struct {
 	Tier  int     `json:"tier"`
 	Speed float64 `json:"speed"` // a browser stream, x real time
+	Eye   int     `json:"eye"`   // at this eye height
 }
 
 type d3Test struct {
@@ -55,10 +89,8 @@ func tierNum(name string) int {
 	if name == "midas" {
 		return 0
 	}
-	for _, t := range d3Tiers {
-		if strconv.Itoa(t) == name {
-			return t
-		}
+	if n, err := strconv.Atoi(name); err == nil && n > 0 {
+		return n
 	}
 	return -1
 }
@@ -169,12 +201,12 @@ func (s *Server) runDepth3DTest() {
 		tierName(pick.Tier), pick.Fps, pick.Old, pick.New)
 	if pick.Tier >= 0 {
 		// the browser: bigger eyes and a heavier encode -- its own size, from the 3DS's down
-		wt, wspd, tried := s.depth3DWebTest(pick.Tier)
+		wt, wspd, eye, tried := s.depth3DWebTest(pick.Tier)
 		d3t.Lock()
 		d3t.t.Web = tried
 		d3t.Unlock()
-		s.Cfg.Update(func(c *config.Config) { c.Depth3DWeb, c.Depth3DWebSpd = tierName(wt), wspd })
-		log.Printf("2D to 3D test: the browser uses %q (%.2fx)", tierName(wt), wspd)
+		s.Cfg.Update(func(c *config.Config) { c.Depth3DWeb, c.Depth3DWebSpd, c.Depth3DWebEye = tierName(wt), wspd, eye })
+		log.Printf("2D to 3D test: the browser uses %q at %dp (%.2fx)", tierName(wt), eye, wspd)
 	}
 	finish(nil)
 }
@@ -211,20 +243,21 @@ func (s *Server) depth3DTest() ([]d3Result, d3Result, error) {
 	}
 	try := func(tier int) d3Result {
 		r := d3Result{Tier: tier}
-		name := "MiDaS"
-		if tier > 0 {
-			name = fmt.Sprintf("depth size %d", tier)
-		}
+		name := tierLabel(tier)
 		d3Step("Loading the %s model (the first load can take a while)", name)
 		prev := s.Depth3D.Tier()
 		s.Depth3D.SetTier(tier)
 		defer s.Depth3D.SetTier(prev)
-		r.Fps, r.Device, err = s.Depth3D.Bench(tier, 120)
+		frames := 120
+		if tier > depth3d.LargeTier {
+			frames = 30 // the Large model: a few seconds is enough to tell
+		}
+		r.Fps, r.Device, err = s.Depth3D.Bench(tier, frames)
 		if err != nil {
 			r.Error = err.Error()
 			return r
 		}
-		if r.Fps < 24 { // can't even keep up with film on its own
+		if r.Fps < 12 { // can't keep up with film even with depth and eyes overlapping (at most 2x)
 			return r
 		}
 		conv := func(w, h, ow, oh int) (media.Converter3D, error) { return s.Depth3D.Converter(w, h, ow, oh) }
@@ -242,10 +275,7 @@ func (s *Server) depth3DTest() ([]d3Result, d3Result, error) {
 		return r
 	}
 	st := s.Depth3D.Pk.Status()
-	for _, t := range d3Tiers {
-		if !hasTier(st.Models, t) {
-			continue
-		}
+	for _, t := range installedTiers(st, d3Max3DS) {
 		r := try(t)
 		results = append(results, r)
 		if score(r) > score(best) {
@@ -287,53 +317,63 @@ func (s *Server) depth3DTest() ([]d3Result, d3Result, error) {
 // film; 392 streamed the film at full speed). The 3DS streams are far less affected (1.68x / 1.33x).
 const webMin = 2.0
 
-// depth3DWebTest: the finest size, from the 3DS's down, at which a browser stream keeps up (else the
-// fastest tried).
-func (s *Server) depth3DWebTest(from int) (int, float64, []d3Web) {
+// depth3DWebTest: the browser's 2D to 3D -- the biggest picture (WebEyeHeights) at which some
+// installed depth size keeps up, and at it the finest such size (else the fastest tried). Picture
+// first: the browser shows up to 1080p per eye, where a sharper picture shows more than a finer depth.
+func (s *Server) depth3DWebTest(from int) (int, float64, int, []d3Web) {
 	path, err := s.Media.SpeedClip()
 	if err != nil {
-		return from, 0, nil
+		return from, 0, 0, nil
 	}
 	m, err := s.Media.Probe(path)
 	if err != nil {
-		return from, 0, nil
+		return from, 0, 0, nil
 	}
 	st := s.Depth3D.Pk.Status()
-	var cand []int
-	for _, t := range append(append([]int{}, d3Tiers...), 0) {
-		if (t == 0 && st.MiDaS) || (t > 0 && t <= from && hasTier(st.Models, t)) || (from == 0 && t == 0) {
-			cand = append(cand, t)
-		}
+	cand := installedTiers(st, 0)
+	if st.MiDaS || from == 0 {
+		cand = append(cand, 0)
 	}
 	var tried []d3Web
-	best, bestSpd := from, 0.0
-	for _, t := range cand {
-		name := "MiDaS"
-		if t > 0 {
-			name = fmt.Sprintf("depth size %d", t)
-		}
-		d3Step("Loading the %s model", name)
-		if _, _, err := s.Depth3D.Bench(t, 5); err != nil { // loaded before the timing (CoreML: ~10 s)
-			log.Printf("2D to 3D browser test %s: %v", name, err)
-			continue
-		}
-		d3Step("Browser stream with %s", name)
-		tt := t
-		conv := func(w, h, ow, oh int) (media.Converter3D, error) { return s.Depth3D.ConverterAt(tt, w, h, ow, oh) }
-		spd, err := s.Media.SpeedWeb3D(context.Background(), m, path, conv, int64(media.SpeedClipMs), 60*time.Second, s.DataDir)
-		if err != nil {
-			log.Printf("2D to 3D browser test %s: %v", name, err)
-			continue
-		}
-		tried = append(tried, d3Web{t, spd})
-		if spd > bestSpd {
-			best, bestSpd = t, spd
-		}
-		if spd >= webMin {
-			return t, spd, tried
+	benched := map[int]float64{}
+	best, bestSpd, bestEye := from, 0.0, media.WebEyeHeights[len(media.WebEyeHeights)-1]
+	for _, eye := range media.WebEyeHeights {
+		for _, t := range cand {
+			name := tierLabel(t)
+			fps, ok := benched[t]
+			if !ok {
+				d3Step("Loading the %s model", name)
+				f, _, err := s.Depth3D.Bench(t, 10) // loaded before the timing (CoreML: ~10 s)
+				if err != nil {
+					log.Printf("2D to 3D browser test %s: %v", name, err)
+					f = -1
+				}
+				benched[t], fps = f, f
+			}
+			if fps < 12 { // failed, or too slow for film even overlapped: not worth a stream test
+				continue
+			}
+			d3Step("Browser stream at %dp with %s", eye, name)
+			tt := t
+			conv := func(w, h, ow, oh int) (media.Converter3D, error) { return s.Depth3D.ConverterAt(tt, w, h, ow, oh) }
+			spd, err := s.Media.SpeedWeb3D(context.Background(), m, path, conv, eye, int64(media.SpeedClipMs), 60*time.Second, s.DataDir)
+			if err != nil {
+				log.Printf("2D to 3D browser test %s at %dp: %v", name, eye, err)
+				continue
+			}
+			tried = append(tried, d3Web{t, spd, eye})
+			if spd > bestSpd {
+				best, bestSpd, bestEye = t, spd, eye
+			}
+			if spd >= webMin {
+				return t, spd, eye, tried
+			}
+			if fps > 4*24*webMin {
+				break // the depth was far from the limit: the picture is too big here, not the model
+			}
 		}
 	}
-	return best, bestSpd, tried
+	return best, bestSpd, bestEye, tried
 }
 
 func hasTier(s []int, t int) bool {

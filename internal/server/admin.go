@@ -21,8 +21,8 @@ import (
 	"github.com/brainphreak/clownsec-bigtop/internal/catalog"
 	"github.com/brainphreak/clownsec-bigtop/internal/config"
 	"github.com/brainphreak/clownsec-bigtop/internal/library"
-	"github.com/brainphreak/clownsec-bigtop/internal/netaddr"
 	"github.com/brainphreak/clownsec-bigtop/internal/media"
+	"github.com/brainphreak/clownsec-bigtop/internal/netaddr"
 	"github.com/brainphreak/clownsec-bigtop/internal/tmdb"
 	"github.com/brainphreak/clownsec-bigtop/web"
 )
