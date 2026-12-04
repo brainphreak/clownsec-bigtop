@@ -3,6 +3,7 @@
 package main
 
 import (
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -19,16 +20,18 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/brainphreak/clownsec-bigtop/internal/appserver"
 	"github.com/brainphreak/clownsec-bigtop/internal/catalog"
 	"github.com/brainphreak/clownsec-bigtop/internal/config"
 	"github.com/brainphreak/clownsec-bigtop/internal/depth3d"
 	"github.com/brainphreak/clownsec-bigtop/internal/discovery"
 	"github.com/brainphreak/clownsec-bigtop/internal/library"
-	"github.com/brainphreak/clownsec-bigtop/internal/netaddr"
 	"github.com/brainphreak/clownsec-bigtop/internal/media"
+	"github.com/brainphreak/clownsec-bigtop/internal/netaddr"
 	"github.com/brainphreak/clownsec-bigtop/internal/poster"
 	"github.com/brainphreak/clownsec-bigtop/internal/scan"
 	"github.com/brainphreak/clownsec-bigtop/internal/server"
+	"github.com/brainphreak/clownsec-bigtop/internal/stream"
 	"github.com/brainphreak/clownsec-bigtop/internal/update"
 )
 
@@ -78,6 +81,14 @@ func main() {
 	d3.Preload(snap.Depth3DWebTier()) // the 3DS's depth size, and the browser's
 	srv := &server.Server{Cfg: cfg, Store: store, Scanner: sc, Posters: posters, Catalog: cat, Version: version,
 		Updater: upd, Media: ff, DataDir: dir, Depth3D: d3}
+	// the phone apps and the VR player (/app/): live 2D-to-3D streams and conversions, on the same
+	// library, scanner, depth models and FFmpeg
+	streams := stream.NewManager(filepath.Join(dir, "streams"), func() string { p, _ := ff.Paths(); return p }, d3)
+	streams.Prefix = "/app"
+	app := &appserver.Server{Cfg: appserver.LoadConfig(dir, snap.Depth3DWebTier()), Media: ff, Pk: d3.Pk, Engine: d3,
+		Streams: streams, Store: store, Scanner: sc, Posters: posters}
+	app.Jobs = stream.NewJobs(streams, dir, app.Resolve)
+	srv.App = app.Handler()
 	srv.Quit = func() { store.Save(); appExit(0) }
 	srv.Restart = func(newPath string) error {
 		// the new build, with this run's options (and no second browser tab: the page reconnects)
@@ -229,7 +240,20 @@ func main() {
 		store.Save()
 		appExit(0)
 	}()
-	hs := &http.Server{Handler: srv.Handler(), ReadHeaderTimeout: 20 * time.Second, ConnContext: server.WithConn}
+	h := srv.Handler()
+	// https on the next port: a VR headset's browser only opens WebXR on a secure page
+	if cert, err := appserver.Cert(dir, netaddr.Home()); err != nil {
+		log.Printf("https: %v (VR needs https; http only)", err)
+	} else {
+		go func() {
+			hs := &http.Server{Addr: fmt.Sprintf(":%d", port+1), Handler: h, ReadHeaderTimeout: 20 * time.Second,
+				TLSConfig: &tls.Config{Certificates: []tls.Certificate{cert}}, ConnContext: server.WithConn}
+			if err := hs.ListenAndServeTLS("", ""); err != nil {
+				log.Printf("https: %v", err)
+			}
+		}()
+	}
+	hs := &http.Server{Handler: h, ReadHeaderTimeout: 20 * time.Second, ConnContext: server.WithConn}
 	if err := hs.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		fatal("server: %v", err)
 	}

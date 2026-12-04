@@ -35,6 +35,7 @@ type Server struct {
 	DataDir string
 	Quit    func()                     // stop Big Top (the setup page's Quit button)
 	Restart func(newPath string) error // start this new build and exit (after an update)
+	App     http.Handler               // the phone apps' and VR player's side, under /app/ (appserver)
 }
 
 func (s *Server) Handler() http.Handler {
@@ -67,6 +68,11 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("GET /api/mirror/sound.pcm", s.apiMirrorSound) // this computer's FFmpeg only
 	// ---- the setup page ----
 	s.adminRoutes(m)
+	// ---- the phone apps (iPhone, Android) and the VR / XR player ----
+	if s.App != nil {
+		m.Handle("/app/", http.StripPrefix("/app", s.App))
+		m.Handle("GET /app", http.RedirectHandler("/app/", http.StatusMovedPermanently))
+	}
 	return logRequests(s.remoteGate(m))
 }
 
