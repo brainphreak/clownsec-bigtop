@@ -3,6 +3,7 @@ package server
 import (
 	"fmt"
 	"net/http"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -145,7 +146,13 @@ func (s *Server) mirrorJob(w http.ResponseWriter, r *http.Request, stereo bool) 
 	}
 	// cursor=0: the 3DS's mouse is off -- no pointer sitting over the picture (players from before
 	// the switch don't send it and keep the pointer)
-	c := s.Media.ScreenCapture(sc, fps, s.loopbackIn(r), r.URL.Query().Get("cursor") != "0")
+	// cursor=1: the 3DS's mouse is on and the 3DS draws the pointer itself (where BTPOS says, at
+	// once); a Mac's capture always shows its own pointer too, a moment late -- two pointers: not then
+	cursor := r.URL.Query().Get("cursor") != "0"
+	if runtime.GOOS == "darwin" && r.URL.Query().Get("cursor") == "1" {
+		cursor = false
+	}
+	c := s.Media.ScreenCapture(sc, fps, s.loopbackIn(r), cursor)
 	if r.URL.Query().Get("sound") == "0" { // the picture alone
 		c.Audio, c.Muxed = nil, false
 	}

@@ -73,7 +73,7 @@ func macLoad() bool {
 			purego.RegisterLibFunc(&cfRel, cf, "CFRelease")
 			purego.RegisterLibFunc(&cfDictCreate, cf, "CFDictionaryCreate")
 			if p, err := purego.Dlsym(cf, "kCFBooleanTrue"); err == nil {
-				cfTrue = *(*uintptr)(unsafe.Pointer(p))
+				cfTrue = deref(p)
 			}
 			cfKeyCB, _ = purego.Dlsym(cf, "kCFTypeDictionaryKeyCallBacks")
 			cfValCB, _ = purego.Dlsym(cf, "kCFTypeDictionaryValueCallBacks")
@@ -82,7 +82,7 @@ func macLoad() bool {
 			purego.RegisterLibFunc(&axTrusted, as, "AXIsProcessTrusted")
 			purego.RegisterLibFunc(&axTrustedOpts, as, "AXIsProcessTrustedWithOptions")
 			if p, err := purego.Dlsym(as, "kAXTrustedCheckOptionPrompt"); err == nil {
-				axPromptKey = *(*uintptr)(unsafe.Pointer(p))
+				axPromptKey = deref(p)
 			}
 		}
 	})
@@ -240,3 +240,6 @@ func typeKey(name string) {
 	}
 	key(code, nil)
 }
+
+// deref: the value of a C global variable at address p (a CFStringRef, a CFBooleanRef)
+func deref(p uintptr) uintptr { return **(**uintptr)(unsafe.Pointer(&p)) }

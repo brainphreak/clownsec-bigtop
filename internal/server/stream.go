@@ -51,7 +51,10 @@ func (s *Server) mediaOf(id string) (*library.Item, *library.Media, string) {
 }
 
 // one transcode per console: asking for another place stops the one before
-type streamTok struct{ cancel context.CancelFunc }
+type streamTok struct {
+	cancel context.CancelFunc
+	done   chan struct{} // closed once the stream has stopped (its FFmpegs gone)
+}
 
 var running = struct {
 	sync.Mutex
@@ -208,13 +211,21 @@ func (s *Server) startStream(w http.ResponseWriter, r *http.Request) (media.Job,
 func (s *Server) claimStream(r *http.Request, j media.Job) (media.Job, context.Context, func()) {
 	client := clientID(r)
 	ctx, cancel := context.WithCancel(r.Context())
-	tok := &streamTok{cancel}
+	tok := &streamTok{cancel, make(chan struct{})}
 	running.Lock()
-	if prev := running.m[client]; prev != nil {
-		prev.cancel()
-	}
+	prev := running.m[client]
 	running.m[client] = tok
 	running.Unlock()
+	if prev != nil {
+		// stop it, and let it finish going: a Mac records its screen once at a time (a second
+		// capture started too soon never sends a picture), and the computer gets its work back
+		prev.cancel()
+		select {
+		case <-prev.done:
+		case <-time.After(4 * time.Second):
+		}
+	}
+	var once sync.Once
 	return j, ctx, func() {
 		cancel()
 		running.Lock()
@@ -222,6 +233,7 @@ func (s *Server) claimStream(r *http.Request, j media.Job) (media.Job, context.C
 			delete(running.m, client)
 		}
 		running.Unlock()
+		once.Do(func() { close(tok.done) })
 	}
 }
 
