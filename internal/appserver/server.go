@@ -186,6 +186,9 @@ func (s *Server) state(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// liveBakeH: the eye height of 2D made 3D live with the eyes drawn here, when none is asked for
+const liveBakeH = 720
+
 type choice struct {
 	Tier  int    `json:"tier"`
 	Label string `json:"label"`
@@ -371,6 +374,11 @@ func (s *Server) play(w http.ResponseWriter, r *http.Request) {
 	}
 	if opt.Depth && req.Version != "3d" {
 		opt.Tier = s.liveTier(req.Tier, c.Tier)
+		// eyes drawn here live: at most 720p each (a phone's screen; a 1080p film's 3840x1080 picture
+		// ran at 0.69x real time on an M4) unless a height is asked for
+		if opt.Bake != "" && opt.Bake != "2d" && (opt.Height <= 0 || opt.Height > liveBakeH) && req.Height <= 0 {
+			opt.Height = liveBakeH
+		}
 	} else if req.Tier != nil {
 		opt.Tier = *req.Tier
 	}
