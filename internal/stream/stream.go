@@ -481,7 +481,7 @@ func (m *Manager) runPlain(ctx context.Context, s *Session, src Source, opt Opti
 	a = append(a, "-map", vmap, "-vf", videoChain(src, s))
 	if src.Live != nil && src.LiveAudio != nil {
 		n := len(a) - 4 // the inputs go before the maps
-		a = slices.Concat(a[:n:n], src.LiveAudio, a[n:])
+		a = slices.Concat(a[:n:n], liveSound(src.LiveAudio), a[n:])
 		a = append(a, "-map", "1:a:0", "-c:a", "aac", "-b:a", "192k", "-ac", "2")
 	} else if src.Live != nil && src.LiveMuxed {
 		a = append(a, "-map", "0:a:0?", "-c:a", "aac", "-b:a", "192k", "-ac", "2")
