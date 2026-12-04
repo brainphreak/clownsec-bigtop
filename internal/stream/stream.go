@@ -50,15 +50,25 @@ type Source struct {
 
 // Options: how.
 type Options struct {
-	Depth   bool   // RGBD: carry the depth for 2D to 3D
-	Height  int    // the picture's height (0 = the source's; never enlarged)
-	StartMs int64  // where to start in a file
-	Tier    int    // depth model size (depth3d tiers)
-	Fps     int    // live sources: pictures a second
-	Audio   int    // audio stream index (-1 = the file's default)
-	Layout  string // the file's 3D layout: "2d", "hsbs", "fsbs", "hou", "fou" (for Bake)
-	Bake    string // draw the 3D view into the picture (bake.go): "fsbs", "hsbs", "ou", "anaglyph"
-	Look    *Look  // the 3D settings to start with (nil = the defaults)
+	Depth   bool    // RGBD: carry the depth for 2D to 3D
+	Height  int     // the picture's height (0 = the source's; never enlarged)
+	StartMs int64   // where to start in a file
+	Tier    int     // depth model size (depth3d tiers)
+	Fps     int     // live sources: pictures a second
+	Audio   int     // audio stream index (-1 = the file's default)
+	Layout  string  // the file's 3D layout: "2d", "hsbs", "fsbs", "hou", "fou" (for Bake)
+	Bake    string  // draw the 3D view into the picture (bake.go): "fsbs", "hsbs", "ou", "anaglyph"
+	Look    *Look   // the 3D settings to start with (nil = the defaults)
+	Gain    float64 // the sound made louder (1 or 0 = as it is; up to 4: a phone's speaker too quiet)
+}
+
+// aacArgs: the sound's encoding, made louder by opt.Gain (a limiter keeps the peaks from clipping)
+func aacArgs(opt Options) []string {
+	a := []string{"-c:a", "aac", "-b:a", "192k", "-ac", "2"}
+	if g := min(opt.Gain, 4); g > 1.01 {
+		a = append([]string{"-af", fmt.Sprintf("volume=%.2f,alimiter=limit=0.97:level=false", g)}, a...)
+	}
+	return a
 }
 
 // Info: what the player needs to know about a stream.
@@ -482,11 +492,11 @@ func (m *Manager) runPlain(ctx context.Context, s *Session, src Source, opt Opti
 	if src.Live != nil && src.LiveAudio != nil {
 		n := len(a) - 4 // the inputs go before the maps
 		a = slices.Concat(a[:n:n], liveSound(src.LiveAudio), a[n:])
-		a = append(a, "-map", "1:a:0", "-c:a", "aac", "-b:a", "192k", "-ac", "2")
+		a = append(append(a, "-map", "1:a:0"), aacArgs(opt)...)
 	} else if src.Live != nil && src.LiveMuxed {
-		a = append(a, "-map", "0:a:0?", "-c:a", "aac", "-b:a", "192k", "-ac", "2")
+		a = append(append(a, "-map", "0:a:0?"), aacArgs(opt)...)
 	} else if ai := audioIndex(src, opt); ai >= 0 {
-		a = append(a, "-map", fmt.Sprintf("0:%d", ai), "-c:a", "aac", "-b:a", "192k", "-ac", "2")
+		a = append(append(a, "-map", fmt.Sprintf("0:%d", ai)), aacArgs(opt)...)
 	}
 	a = append(a, enc.Args(s.Kbps, gop(s, s.Live), s.Live)...)
 	a = append(a, hlsArgs(s.Dir, s.Live)...)
@@ -547,13 +557,13 @@ func (m *Manager) runRGBD(ctx context.Context, s *Session, src Source, opt Optio
 	ai := audioIndex(src, opt)
 	if src.Live == nil && ai >= 0 {
 		ea = append(ea, input(src, opt)...)
-		ea = append(ea, "-map", "0:v", "-map", fmt.Sprintf("1:%d", ai), "-c:a", "aac", "-b:a", "192k", "-ac", "2")
+		ea = append(append(ea, "-map", "0:v", "-map", fmt.Sprintf("1:%d", ai)), aacArgs(opt)...)
 		ea = append(ea, media.Shortest(ff)...)
 	} else if src.Live != nil && src.LiveAudio != nil {
 		// the picture comes timed from 0 through the pipe: the sound too (wall-clock times would sit
 		// far apart, and FFmpeg would hold one back to line them up)
 		ea = append(ea, liveSound(src.LiveAudio)...)
-		ea = append(ea, "-map", "0:v", "-map", "1:a:0", "-c:a", "aac", "-b:a", "192k", "-ac", "2")
+		ea = append(append(ea, "-map", "0:v", "-map", "1:a:0"), aacArgs(opt)...)
 	} else {
 		ea = append(ea, "-map", "0:v")
 	}

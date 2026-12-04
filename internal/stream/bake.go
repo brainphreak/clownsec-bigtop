@@ -128,7 +128,7 @@ func (m *Manager) runBakedFile(ctx context.Context, s *Session, src Source, opt 
 	g := bakeGraph(fmt.Sprintf("[0:%d]", src.Media.Video), opt.Layout, opt.Bake, s.eyeW, s.eyeH, pre)
 	a = append(a, "-filter_complex", g+";[v]format=yuv420p[vo]", "-map", "[vo]")
 	if ai := audioIndex(src, opt); ai >= 0 {
-		a = append(a, "-map", fmt.Sprintf("0:%d", ai), "-c:a", "aac", "-b:a", "192k", "-ac", "2")
+		a = append(append(a, "-map", fmt.Sprintf("0:%d", ai)), aacArgs(opt)...)
 	}
 	a = append(a, enc.Args(s.Kbps, gop(s, false), false)...)
 	a = append(a, hlsArgs(s.Dir, false)...)
@@ -201,10 +201,10 @@ func (m *Manager) runBaked3D(ctx context.Context, s *Session, src Source, opt Op
 		ea = append(ea, "-filter_complex", bakeGraph("[0:v]", "fsbs", opt.Bake, W, H, "")+";[v]format=yuv420p[vo]", "-map", "[vo]")
 	}
 	if ai >= 0 {
-		ea = append(ea, "-map", fmt.Sprintf("1:%d", ai), "-c:a", "aac", "-b:a", "192k", "-ac", "2")
+		ea = append(append(ea, "-map", fmt.Sprintf("1:%d", ai)), aacArgs(opt)...)
 		ea = append(ea, media.Shortest(ff)...)
 	} else if src.Live != nil && src.LiveAudio != nil {
-		ea = append(ea, "-map", "1:a:0", "-c:a", "aac", "-b:a", "192k", "-ac", "2")
+		ea = append(append(ea, "-map", "1:a:0"), aacArgs(opt)...)
 	}
 	ea = append(ea, enc.Args(s.Kbps, gop(s, s.Live), s.Live)...)
 	ea = append(ea, hlsArgs(s.Dir, s.Live)...)

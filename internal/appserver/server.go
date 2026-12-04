@@ -330,6 +330,7 @@ type playReq struct {
 	Audio   *int         `json:"audio"`
 	Replace string       `json:"replace"` // the stream this one replaces (a seek)
 	Look    *stream.Look `json:"look"`    // baked 2D to 3D: the 3D settings to start with
+	Gain    float64      `json:"gain"`    // the sound louder (up to 4x)
 	Version string       `json:"version"` // "3d": the 3D version made ahead (Convert); "2d": the file itself
 }
 
@@ -397,7 +398,7 @@ func (s *Server) play(w http.ResponseWriter, r *http.Request) {
 	seq := s.claim(client)
 	c := s.Cfg.Snapshot()
 	opt := stream.Options{Depth: req.Depth, Height: req.Height, StartMs: req.StartMs, Tier: c.Tier, Fps: req.Fps,
-		Audio: -1, Layout: req.Layout, Bake: req.Bake, Look: req.Look}
+		Audio: -1, Layout: req.Layout, Bake: req.Bake, Look: req.Look, Gain: req.Gain}
 	if opt.Height < 0 {
 		opt.Height = c.Height
 	}
