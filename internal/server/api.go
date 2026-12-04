@@ -36,6 +36,8 @@ type Server struct {
 	Quit    func()                     // stop Big Top (the setup page's Quit button)
 	Restart func(newPath string) error // start this new build and exit (after an update)
 	App     http.Handler               // the phone apps' and VR player's side, under /app/ (appserver)
+	// AppStreamSpeed: the apps' own stream timed on a clip (appserver.StreamSpeed)
+	AppStreamSpeed func(clip string, m *library.Media, tier, eyeH int, need float64) (float64, error)
 }
 
 func (s *Server) Handler() http.Handler {

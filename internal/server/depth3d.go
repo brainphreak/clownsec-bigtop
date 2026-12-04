@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/brainphreak/clownsec-bigtop/internal/appserver"
 	"github.com/brainphreak/clownsec-bigtop/internal/config"
 	"github.com/brainphreak/clownsec-bigtop/internal/depth3d"
 	"github.com/brainphreak/clownsec-bigtop/internal/media"
@@ -275,6 +277,61 @@ func (s *Server) MeasureDepthModels() {
 		log.Printf("2D to 3D: %s manages %.0f frames a second here", tierLabel(t), fps)
 	}
 	s.Cfg.Update(func(c *config.Config) { c.Depth3DSpeeds = sp })
+	s.appStreamTest()
+}
+
+// appStreamTest: the phone apps' 2D made 3D live -- their own stream (depth, eyes drawn side by
+// side, encoded) on the HEVC test clip, eyes 1080p then 720p, the sharpest depth size first: the
+// first that keeps up is kept (AppPick). Picture first: on glasses a sharper picture shows more than
+// a finer depth. Skipped while someone watches 2D made 3D (the old result stays).
+func (s *Server) appStreamTest() {
+	cands := s.AppTiers()
+	if s.AppStreamSpeed == nil || len(cands) == 0 {
+		return
+	}
+	need := webMinHEVC
+	path, err := s.Media.SpeedClipHEVC()
+	if err != nil {
+		need = webMin
+		if path, err = s.Media.SpeedClip(); err != nil {
+			return
+		}
+	}
+	m, err := s.Media.Probe(path)
+	if err != nil {
+		return
+	}
+	save := func(t, h int, spd float64) {
+		log.Printf("2D to 3D for the apps: %s with %dp eyes (%.2fx real time)", tierLabel(t), h, spd)
+		s.Cfg.Update(func(c *config.Config) { c.AppTier, c.AppEyeH = tierName(t), h })
+	}
+	for _, eye := range []int{1080, 720} {
+		for _, t := range cands {
+			spd, err := s.AppStreamSpeed(path, m, t, eye, need)
+			if err != nil {
+				log.Printf("2D to 3D app stream test %s at %dp: %v", tierLabel(t), eye, err)
+				if errors.Is(err, appserver.ErrStreamBusy) {
+					return
+				}
+				continue
+			}
+			log.Printf("2D to 3D app stream test: %s at %dp: %.2fx", tierLabel(t), eye, spd)
+			if spd >= need {
+				save(t, eye, spd)
+				return
+			}
+		}
+	}
+	save(cands[len(cands)-1], 720, 0) // nothing keeps up: the lightest, the smaller picture
+}
+
+// AppPick: the apps' stream test result (-1, 0: not tested)
+func (s *Server) AppPick() (int, int) {
+	c := s.Cfg.Snapshot()
+	if c.AppTier == "" || c.AppEyeH <= 0 {
+		return -1, 0
+	}
+	return tierNum(c.AppTier), c.AppEyeH
 }
 
 // AppTiers: the installed depth sizes that keep up for the phone apps, sharpest first (nil: not

@@ -53,6 +53,10 @@ type Config struct {
 	// Depth3DSpeeds: every installed depth size's converter frames a second (Engine.Bench), by
 	// tier name -- the phone apps are offered only the sizes that keep up
 	Depth3DSpeeds map[string]float64 `json:"depth3dSpeeds,omitempty"`
+	// AppTier, AppEyeH: the phone apps' 2D made 3D live -- the sharpest depth size and picture that
+	// the apps' own stream test made fast enough here (eye height 1080 or 720; "" / 0: not tested)
+	AppTier string `json:"appTier,omitempty"`
+	AppEyeH int    `json:"appEyeH,omitempty"`
 	SetupDone     bool               `json:"setupDone,omitempty"` // the first-run setup (speed tests, 2D to 3D) was run
 	// TMDB: missing movie / show info from The Movie Database -- on unless TMDBOff, through
 	// clownsec.com unless TMDBKey (the user's own v3 API key or v4 read-access token)
@@ -217,7 +221,7 @@ func (c *Config) Snapshot() Config {
 		Depth3D: c.Depth3D, Depth3DFps: c.Depth3DFps, Depth3DOld: c.Depth3DOld, Depth3DNew: c.Depth3DNew,
 		Depth3DWeb: c.Depth3DWeb, Depth3DWebSpd: c.Depth3DWebSpd, Depth3DWebEye: c.Depth3DWebEye,
 		Depth3DTests: append([]Depth3DTier(nil), c.Depth3DTests...), Mirror3DFps: c.Mirror3DFps,
-		Depth3DSpeeds: maps.Clone(c.Depth3DSpeeds),
+		Depth3DSpeeds: maps.Clone(c.Depth3DSpeeds), AppTier: c.AppTier, AppEyeH: c.AppEyeH,
 		SetupDone:     c.SetupDone, TMDBOff: c.TMDBOff, TMDBKey: c.TMDBKey,
 		RemoteOn: c.RemoteOn, RemoteKey: c.RemoteKey, MirrorOn: c.MirrorOn}
 }

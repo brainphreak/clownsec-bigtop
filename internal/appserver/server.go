@@ -41,6 +41,8 @@ type Server struct {
 	// LiveTiers: the depth sizes that keep up for 3D made while it plays here, sharpest first (nil:
 	// not known -- all of them)
 	LiveTiers func() []int
+	// AppPick: the stream test's depth size and eye height (-1, 0: not tested)
+	AppPick func() (int, int)
 
 	clientMu sync.Mutex
 	clients  map[string]*clientPlay // a phone's latest stream (one each)
@@ -186,7 +188,8 @@ func (s *Server) state(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// liveBakeH: the eye height of 2D made 3D live with the eyes drawn here, when none is asked for
+// liveBakeH: the eye height of 2D made 3D live with the eyes drawn here, when none is asked for and
+// the stream test (AppPick) hasn't found a bigger one
 const liveBakeH = 720
 
 type choice struct {
@@ -226,13 +229,37 @@ func (s *Server) liveTier(asked *int, own int) int {
 		}
 		return own
 	}
+	best := live[0]
+	if s.AppPick != nil {
+		if t, _ := s.AppPick(); t >= 0 && slices.Contains(live, t) {
+			best = t // the stream test's pick: sharpest at the biggest picture that keeps up
+		}
+	}
 	if asked != nil && *asked >= 0 {
 		if *asked == 0 || slices.Contains(live, *asked) {
 			return *asked
 		}
-		log.Printf("app: depth model %s is too slow on this computer: %s instead", depth3d.TierLabel(*asked), depth3d.TierLabel(live[0]))
+		log.Printf("app: depth model %s is too slow on this computer: %s instead", depth3d.TierLabel(*asked), depth3d.TierLabel(best))
 	}
-	return live[0]
+	return best
+}
+
+// liveEyeH: the eye height for 2D made 3D live with this depth size: the stream test's picture with
+// its own size or a lighter one, else 720p
+func (s *Server) liveEyeH(tier int) int {
+	if s.AppPick == nil {
+		return liveBakeH
+	}
+	t, h := s.AppPick()
+	if h <= 0 {
+		return liveBakeH
+	}
+	live := s.liveTiers()
+	pi, ti := slices.Index(live, t), slices.Index(live, tier)
+	if tier == t || (pi >= 0 && ti > pi) || (tier == 0 && pi >= 0) {
+		return h
+	}
+	return liveBakeH
 }
 
 func (s *Server) setConfig(w http.ResponseWriter, r *http.Request) {
@@ -374,10 +401,10 @@ func (s *Server) play(w http.ResponseWriter, r *http.Request) {
 	}
 	if opt.Depth && req.Version != "3d" {
 		opt.Tier = s.liveTier(req.Tier, c.Tier)
-		// eyes drawn here live: at most 720p each (a phone's screen; a 1080p film's 3840x1080 picture
-		// ran at 0.69x real time on an M4) unless a height is asked for
-		if opt.Bake != "" && opt.Bake != "2d" && (opt.Height <= 0 || opt.Height > liveBakeH) && req.Height <= 0 {
-			opt.Height = liveBakeH
+		// eyes drawn here live: the picture the stream test found keeps up with this depth size (720p
+		// untested) unless a height is asked for -- not the computer's own picture setting
+		if opt.Bake != "" && opt.Bake != "2d" && req.Height <= 0 {
+			opt.Height = s.liveEyeH(opt.Tier)
 		}
 	} else if req.Tier != nil {
 		opt.Tier = *req.Tier
