@@ -78,11 +78,21 @@ const segSecs = 2
 // leadSecs: how far ahead of its player a baked stream is made.
 const leadSecs = 12
 
+// startLeadSecs: the lead before the player has fetched anything.
+const startLeadSecs = 24
+
 // pace waits until frame n (at fps) is within the lead of what the player has fetched.
 func (s *Session) pace(ctx context.Context, n int64, fps float64) {
 	for ctx.Err() == nil {
-		ahead := float64(n)/fps - float64(s.fetched.Load()+1)*segSecs
-		if ahead < leadSecs {
+		f := s.fetched.Load()
+		ahead := float64(n)/fps - float64(f+1)*segSecs
+		lead := float64(leadSecs)
+		if f < 0 {
+			// nothing fetched yet: enough listed for a player that starts behind the newest part (as
+			// it does with a playlist still growing: ExoPlayer) -- the encoder holds a few seconds back
+			lead = startLeadSecs
+		}
+		if ahead < lead {
 			return
 		}
 		select {
