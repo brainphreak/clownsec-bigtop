@@ -1059,7 +1059,8 @@ function setPanes() {
       <div class="sec"><h4>Mirroring</h4>
         ${tog('smirror', st.mirrorOn, 'Show this computer\'s screen on a 3DS', `The 3DS lists <b>Mirroring</b> next to your libraries: each screen in 2D, in 3D
           (with 2D to 3D set up), or side by side for a 3D player or game. Only devices at home see it.
-          ${st.screens ? '' : '<b>No screen found on this computer.</b>'}`)}</div>`,
+          ${st.screens ? '' : '<b>No screen found on this computer.</b>'}`)}
+        ${st.screenAllowed === false ? `<div class="hint" style="color:var(--warn);margin-top:8px">⚠ ${esc(st.screenHelp)}</div>` : ''}</div>`,
     info: `
       <div class="sec"><h4>TMDB</h4>
         ${tog('stmdb', st.tmdbOn, 'Fill in missing movie and TV info and posters from TMDB', `For videos the Clownsec catalog doesn't know: found by an IMDb id in a folder or file

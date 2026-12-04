@@ -110,6 +110,11 @@ func (s *Server) mirrorJob(w http.ResponseWriter, r *http.Request, stereo bool) 
 		http.Error(w, "Mirroring is off: turn it on in Big Top's Settings.", http.StatusForbidden)
 		return j, false
 	}
+	if !media.ScreenAllowed() { // else the capture just never sends a picture
+		go media.AskScreen() // lists the app in System Settings to switch on
+		http.Error(w, media.ScreenPermHelp, http.StatusForbidden)
+		return j, false
+	}
 	n, sbs, ok := mirrorItem(r.PathValue("id"))
 	sc, found := screenOf(n)
 	if !ok || !found {
