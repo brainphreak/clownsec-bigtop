@@ -388,6 +388,22 @@ func (s *Server) depth3DWebTest(from int) (int, float64, int, []d3Web) {
 	return best, bestSpd, bestEye, tried
 }
 
+// depth3DModels: the depth sizes installed, finest first, with their names (Settings' choices)
+func (s *Server) depth3DModels() []map[string]string {
+	if s.Depth3D == nil {
+		return nil
+	}
+	st := s.Depth3D.Pk.Status()
+	var out []map[string]string
+	for _, t := range installedTiers(st, 0) {
+		out = append(out, map[string]string{"tier": tierName(t), "label": tierLabel(t)})
+	}
+	if st.MiDaS {
+		out = append(out, map[string]string{"tier": "midas", "label": "MiDaS (lightest)"})
+	}
+	return out
+}
+
 func hasTier(s []int, t int) bool {
 	for _, x := range s {
 		if x == t {

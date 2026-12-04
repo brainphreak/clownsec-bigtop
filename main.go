@@ -1,4 +1,4 @@
-// Clownsec Big Top: a small media server that streams your moflex library to the Clownsec 3DS
+// Big Top: a small media server that streams your moflex library to the Clownsec 3DS
 // video player. Run it, add your video folders in the page it opens, and press BIG TOP on the 3DS.
 package main
 
@@ -47,7 +47,7 @@ func main() {
 		fatal("data folder: %v", err)
 	}
 	setupOutput(dir, *console) // Windows: the log file (a tray app has no console), or -console's window
-	fmt.Printf("Clownsec Big Top %s\n", version)
+	fmt.Printf("Big Top %s\n", version)
 	cfg, err := config.Load(dir)
 	if err != nil {
 		fatal("settings: %v", err)
@@ -160,7 +160,7 @@ func main() {
 		fmt.Println("  Keep this window open while you watch. Close it to stop Big Top.")
 	}
 	fmt.Println()
-	setTitle("Clownsec Big Top " + version + " - running")
+	setTitle("Big Top " + version + " - running")
 	if haveTray {
 		go runTray(TrayActions{
 			Version:  version,
@@ -241,7 +241,7 @@ func fatal(f string, a ...any) {
 	msg := fmt.Sprintf("Big Top can't start: "+f, a...)
 	fmt.Fprintln(os.Stderr, "\n"+msg)
 	if haveTray && !hasConsoleNow() {
-		messageBox("Clownsec Big Top", msg, true)
+		messageBox("Big Top", msg, true)
 	} else if runtime.GOOS == "windows" {
 		fmt.Fprintln(os.Stderr, "Press Enter to close.")
 		fmt.Scanln()

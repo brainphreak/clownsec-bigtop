@@ -9,7 +9,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Big Top">
-<title>Clownsec Big Top</title>
+<title>Big Top</title>
 <style>
 :root {
   --bg: #0f0d14; --panel: #1a1622; --panel2: #231d2e; --line: #352c45;
@@ -68,6 +68,40 @@ dialog::backdrop { background: #000b; }
 .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; flex-wrap: wrap; }
 .hint { font-size: 12px; color: var(--dim); }
 [hidden] { display: none !important; }
+/* the settings window: tabs down the left, one section each */
+dialog.setwin { width: min(980px, calc(100vw - 24px)); height: min(720px, calc(100vh - 24px)); max-height: none; }
+.setwrap { display: grid; grid-template-columns: 210px 1fr; height: 100%; }
+.setnav { background: var(--panel2); border-right: 1px solid var(--line); padding: 16px 10px; display: flex; flex-direction: column; gap: 4px; }
+.setnav .logo { padding: 0 10px 14px; font-size: 18px; }
+.setnav button { display: flex; align-items: center; gap: 10px; text-align: left; background: none; border: 1px solid transparent; border-radius: 9px; padding: 9px 12px; color: var(--dim); }
+.setnav button .ic { width: 22px; text-align: center; font-size: 16px; }
+.setnav button:hover { background: var(--panel); color: var(--ink); border-color: transparent; }
+.setnav button.on { background: var(--accent); color: #fff; font-weight: 600; }
+.setnav .ver { margin-top: auto; padding: 10px; font-size: 12px; color: var(--dim); }
+.setmain { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.sethead { display: flex; align-items: center; gap: 10px; padding: 16px 22px 12px; border-bottom: 1px solid var(--line); }
+.sethead h3 { margin: 0; font-size: 19px; flex: 1; }
+.sethead .x { background: none; border: none; font-size: 22px; color: var(--dim); padding: 2px 8px; }
+.setpane { flex: 1; overflow: auto; padding: 18px 22px; }
+.setpane .sec { background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin-bottom: 14px; }
+.setpane .sec h4 { margin: 0 0 6px; font-size: 14px; }
+.setpane .sec > .hint { margin-top: 4px; }
+.setpane .sec .row2 { display: flex; gap: 14px; flex-wrap: wrap; } .setpane .sec .row2 > div { flex: 1; min-width: 220px; }
+.setfoot { display: flex; align-items: center; gap: 8px; padding: 12px 22px; border-top: 1px solid var(--line); }
+.setfoot .err { flex: 1; }
+.tog { display: flex; align-items: flex-start; gap: 12px; margin: 4px 0; cursor: pointer; font-size: 14px; color: var(--ink); }
+.tog input { appearance: none; -webkit-appearance: none; flex: none; width: 40px; height: 22px; border-radius: 22px; background: var(--line); position: relative; padding: 0; border: none; cursor: pointer; transition: background .2s; margin-top: 1px; }
+.tog input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: left .2s; }
+.tog input:checked { background: var(--ok); } .tog input:checked::after { left: 21px; }
+.tog b { display: block; font-weight: 600; } .tog .hint { display: block; margin-top: 2px; }
+.kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; font-size: 13px; } .kv span:nth-child(odd) { color: var(--dim); }
+a.lk { color: var(--accent2); }
+@media (max-width: 700px) {
+  .setwrap { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+  .setnav { flex-direction: row; overflow-x: auto; padding: 8px; border-right: none; border-bottom: 1px solid var(--line); }
+  .setnav .logo, .setnav .ver, .setnav button .lbl2 { display: none; }
+  .setnav button { flex: none; }
+}
 /* another device without "allow remote admin": browse and watch only */
 body.viewer .admin { display: none !important; }   /* an inline display:flex would beat the hidden attribute */
 .picker { max-height: 340px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; margin-top: 8px; }
@@ -164,13 +198,13 @@ body.viewer .admin { display: none !important; }   /* an inline display:flex wou
 </head>
 <body>
 <header>
-  <div class="logo"><b>Clownsec</b> <i>Big Top</i></div>
+  <div class="logo"><b>Big</b> <i>Top</i></div>
   <span class="pill" id="srvname">…</span>
   <span class="pill admin" id="addr"></span>
   <div class="grow"></div>
   <span class="status admin" id="scanline"></span>
   <button id="scanbtn" class="admin">Scan for new videos</button>
-  <button id="setbtn" class="admin">Settings</button>
+  <button id="setbtn" class="admin">⚙ Settings</button>
   <button id="quitbtn" class="admin" title="Stop Big Top">Quit</button>
 </header>
 <div id="updbar" class="admin" hidden style="background:var(--panel2);border-bottom:1px solid var(--line);padding:10px 22px;display:flex;gap:12px;align-items:center;flex-wrap:wrap">
@@ -189,11 +223,8 @@ body.viewer .admin { display: none !important; }   /* an inline display:flex wou
 <main>
   <div class="bar" id="scanbar" hidden><div></div></div>
 
-  <div class="admin">
-  <h2>Libraries</h2>
-  <div class="libs" id="libs"></div>
-  <p><button class="primary" id="addlib">+ Add a library</button></p>
-  </div>
+  <div class="admin card empty" id="nolibs" hidden style="margin-top:18px">No libraries yet.
+    <button class="primary" id="addlib" style="margin-left:10px">+ Add a library</button></div>
 
   <h2>Browse</h2>
   <div class="tabs" id="tabs"></div>
@@ -219,6 +250,7 @@ body.viewer .admin { display: none !important; }   /* an inline display:flex wou
   <div class="grid" id="grid"></div>
 </main>
 
+<dialog id="setdlg" class="setwin"></dialog>
 <dialog id="dlg"><div class="dlg" id="dlgbody"></div></dialog>
 
 <div id="player" hidden>
@@ -367,14 +399,16 @@ async function waitForNewVersion(oldVersion) {
   }
 }
 
+const typeName = { tv: 'TV shows', movies: 'Movies', docs: 'Documentaries', music: 'Music videos', home: 'Home videos' };
 function renderLibs() {
-  const box = $('#libs');
+  $('#nolibs').hidden = state.libraries.length > 0 || !!state.viewer;
+  const box = $('#libs') || document.createElement('div');
   if (!state.libraries.length) {
     box.innerHTML = '<div class="card empty">No libraries yet. Add one and choose the folders where your videos are (.moflex, and MP4/MKV/AVI with FFmpeg).</div>';
   } else {
     box.innerHTML = state.libraries.map(l => `
       <div class="card lib">
-        <div class="grow"><div class="name">${esc(l.name)}${l.type === 'tv' ? ' <span class="pill">TV shows</span>' : l.type === 'movies' ? ' <span class="pill">Movies</span>' : ''}</div>
+        <div class="grow"><div class="name">${esc(l.name)} <span class="pill">${typeName[l.type] || 'Mixed — choose a type'}</span></div>
           <div class="folders">${l.folders.map(esc).join('<br>')}</div></div>
         <span class="pill">${l.videos} videos${l.missing ? ` · ${l.missing} missing` : ''}</span>
         <button class="small" data-edit="${l.id}">Edit</button>
@@ -680,15 +714,21 @@ function libDialog(lib) {
   const folders = lib ? [...lib.folders] : [];
   let name = lib ? lib.name : '', step = lib ? 'edit' : 'folders', at = '';
   let ltype = lib ? (lib.type || '') : '';
+  // what it holds (no "mixed": guessing films from episodes by name went wrong too often); an old
+  // mixed library must pick one when it is next edited
+  const types = [
+    ['movies', 'Movies', 'Every video is a film, whatever its name looks like.'],
+    ['tv', 'TV shows', 'One folder per show (<i>Show Name\\Season 1\\…</i>): every video is an episode of the show whose folder it is in.'],
+    ['docs', 'Documentaries', 'Films or series: the file names decide.'],
+    ['music', 'Music videos', 'Shown by file name; no movie details are looked up.'],
+    ['home', 'Home videos', 'Your own videos: shown by file name, nothing looked up.'],
+  ];
   const typeField = () => `<label for="ltype">What it holds</label>
       <select id="ltype">
-        <option value="" ${ltype === '' ? 'selected' : ''}>Mixed — movies and TV shows (the file names decide)</option>
-        <option value="tv" ${ltype === 'tv' ? 'selected' : ''}>TV shows — one folder per show</option>
-        <option value="movies" ${ltype === 'movies' ? 'selected' : ''}>Movies only</option>
+        ${ltype === '' ? '<option value="" selected disabled>Choose one…</option>' : ''}
+        ${types.map(([v, t]) => `<option value="${v}" ${ltype === v ? 'selected' : ''}>${t}</option>`).join('')}
       </select>
-      <div class="hint">TV shows: every video is an episode of the show whose folder it is in
-        (<i>Show Name\\Season 1\\…</i>), whatever its name looks like, and is never matched to a film.
-        Movies only: nothing in it is taken for an episode.</div>`;
+      <div class="hint" id="lthint">${(types.find(t => t[0] === ltype) || [, , 'Pick what this library holds, so its titles are found right.'])[2]}</div>`;
   const base = p => p.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || p;
   const folderList = () => `<div id="flist">${folders.map((f, i) => `<div class="row" style="margin:4px 0"><span style="overflow-wrap:anywhere">${esc(f)}</span>
        <button class="small" style="flex:none" data-rm="${i}">Remove</button></div>`).join('') || '<div class="hint">None yet — browse to a folder and press “Add this folder”.</div>'}</div>`;
@@ -717,7 +757,7 @@ function libDialog(lib) {
   };
   const hook = () => {
     const ln = $('#lname'); if (ln) ln.oninput = () => { name = ln.value; };
-    const lt = $('#ltype'); if (lt) lt.onchange = () => { ltype = lt.value; };
+    const lt = $('#ltype'); if (lt) lt.onchange = () => { ltype = lt.value; $('#lthint').innerHTML = types.find(t => t[0] === ltype)[2]; };
     const fl = $('#flist');
     if (fl) fl.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { folders.splice(+b.dataset.rm, 1); draw(); });
     $('#lcancel').onclick = close;
@@ -734,6 +774,7 @@ function libDialog(lib) {
     };
     if ($('#lsave')) $('#lsave').onclick = async () => {
       try {
+        if (!ltype) { $('#lerr').textContent = 'Choose what this library holds.'; return; }
         const body = { name, folders, type: ltype };
         if (lib) await api('PUT', `/admin/api/libraries/${lib.id}`, body);
         else { const r = await api('POST', '/admin/api/libraries', body); curLib = r.id; }
@@ -925,68 +966,150 @@ function remoteHint(st, typed) {
     The connection isn't encrypted, so change the key if you think someone has seen it, and don't reuse a password you use elsewhere.`;
 }
 
-function settingsDialog() {
-  open(`
-    <h3>Settings</h3>
-    ${field('sname', 'Server name (what the 3DS lists)', state.name)}
-    <label><input type="checkbox" id="sremote" style="width:auto" ${state.allowRemoteAdmin ? 'checked' : ''}>
-      Allow this setup page from other computers on the network</label>
-    <div class="hint">Off: only this computer can change libraries and edit info. Watching from a 3DS works either way.</div>
-    <label><input type="checkbox" id="sremoteon" style="width:auto" ${state.remoteOn ? 'checked' : ''}>
-      Allow watching from outside the home (remote access)</label>
-    <div class="hint" id="sremotehint">${remoteHint(state)}</div>
-    <label><input type="checkbox" id="smirror" style="width:auto" ${state.mirrorOn ? 'checked' : ''}>
-      Mirroring: show this computer's screen on a 3DS</label>
-    <div class="hint">On: the 3DS lists <b>Mirroring</b> next to your libraries, with each screen in 2D, in 3D
-      (2D to 3D, when it's set up), or as side-by-side 3D for a 3D video player or a game drawn side by side.
-      Only devices at home see it, never remote access. ${state.screens ? '' : '<b>No screen found on this computer.</b>'}</div>
-    <p class="hint">Version ${esc(state.version)} · <a href="#" id="updcheck" style="color:var(--accent2)">check for updates</a>
-      <span id="updres"></span></p>
-    <p class="hint">FFmpeg (MP4/MKV/AVI): ${state.ffmpeg && state.ffmpeg.found ? esc(state.ffmpeg.version || 'found') + ' · ' + esc(state.ffmpeg.ffmpeg) : 'not found'}</p>
-    <p class="hint">Old 3DS MP4/MKV streaming uses the built-in moflex encoder:
-      <a href="https://github.com/Oldhimaster1/Mobipeg-MOFLEX" target="_blank" rel="noopener" style="color:var(--accent2)">Mobipeg-MOFLEX</a>
-      by Movie Bot, with
-      <a href="https://github.com/brainphreak/clownsec-moflex-encoder/tree/main/patches" target="_blank" rel="noopener" style="color:var(--accent2)">Clownsec's improvements</a>
-      (FFmpeg + x264, GPL).</p>
-    <p class="hint">Old 3DS speed: an Old 3DS gets MP4/MKV/AVI as moflex this computer makes while it plays, so
-      the computer has to make it faster than it plays.
-      <a href="#" id="spdtest" style="color:var(--accent2)">test this computer</a> (about a minute)<br>
-      <span id="spdres"></span></p>
-    <div style="max-width:420px"><label for="smode">Encoding for an Old 3DS</label>
-      <select id="smode">
-        <option value="auto" ${state.encodeMode === 'auto' ? 'selected' : ''}>Auto (recommended)</option>
-        <option value="best" ${state.encodeMode === 'best' ? 'selected' : ''}>Best quality</option>
-        <option value="fast" ${state.encodeMode === 'fast' ? 'selected' : ''}>Fast (for slower computers)</option>
-      </select></div>
-    <div class="hint" id="smodehint">${modeHint(state)}</div>
-    <p class="hint">2D to 3D: ${state.depth3d ? 'on (' + esc(state.depth3d === 'midas' ? 'MiDaS' : 'depth size ' + state.depth3d) + ')' : 'off'} ·
-      <a href="#" id="wizard" style="color:var(--accent2)">${state.depth3d ? 'test again' : 'set up'}</a>
-      ${state.depth3d ? '· <a href="#" id="d3off" style="color:var(--accent2)">turn off</a>' : ''}</p>
-    ${state.depth3d ? d3Choices(state) : ''}
-    <label><input type="checkbox" id="stmdb" style="width:auto" ${state.tmdbOn ? 'checked' : ''}>
-      Fill in missing movie and TV info and posters from TMDB</label>
-    <div class="hint">For videos the Clownsec catalog doesn't know: found by the IMDb id in a folder or file name
-      (<code>{imdb-tt0086896}</code>), else by title and year. Asks through clownsec.com, or with your own
-      <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener" style="color:var(--accent2)">TMDB key</a>:</div>
-    <div style="max-width:420px">${field('stmdbkey', 'Your TMDB key (optional)', '', state.tmdbOwnKey ? 'set -- leave empty to keep it, or type "none"' : 'API key or read-access token')}</div>
-    <p class="hint">This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
-    <p class="hint">Clownsec catalog: ${state.catalog.movies} movies, ${state.catalog.shows} shows ·
-      <a href="#" id="refresh" style="color:var(--accent2)">re-read every file's info</a></p>
-    <div class="err" id="xerr"></div>
-    <div class="actions"><button id="xcancel">Cancel</button><button class="primary" id="xsave">Save</button></div>`);
-  $('#xcancel').onclick = close;
-  $('#updcheck').onclick = async ev => {
-    ev.preventDefault(); $('#updres').textContent = ' checking…';
+// ---------- Settings: a window with a tab per section ----------
+const setdlg = $('#setdlg');
+setdlg.addEventListener('click', e => { if (e.target === setdlg) setdlg.close(); });
+const SET_TABS = [
+  ['libs', '📚', 'Libraries'],
+  ['general', '⚙', 'General'],
+  ['3ds', '🎮', '3DS playback'],
+  ['d3', '🕶', '2D to 3D'],
+  ['access', '🌐', 'Sharing & access'],
+  ['info', '🖼', 'Info & posters'],
+];
+let setTab = 'libs';
+const tog = (id, on, title, hint) => `<label class="tog"><input type="checkbox" id="${id}" ${on ? 'checked' : ''}>
+  <span><b>${title}</b>${hint ? `<span class="hint" ${hint.id ? `id="${hint.id}"` : ''}>${hint.html || hint}</span>` : ''}</span></label>`;
+const d3Name = t => { const m = (state.depth3dModels || []).find(x => x.tier === t); return m ? m.label : t === 'midas' ? 'MiDaS' : t ? 'size ' + t : ''; };
+
+function setPanes() {
+  const st = state, ff = st.ffmpeg || {};
+  const tests = st.depth3dTests || [], models = st.depth3dModels || [];
+  const x = v => v ? v.toFixed(2) + '×' : '—';
+  const speed3 = t => { const r = tests.find(z => z.tier === t); return r ? ` — Old ${x(r.old)}, New ${x(r.new)}` : ''; };
+  const opt = (v, l, cur) => `<option value="${v}" ${cur === v ? 'selected' : ''}>${esc(l)}</option>`;
+  const webTier = st.depth3dWeb || st.depth3d, webEye = st.depth3dWebEye || 1080;
+  return {
+    libs: `
+      <div class="sec"><h4>Your libraries</h4>
+        <div class="hint" style="margin-bottom:10px">Each library is one or more folders of videos of one kind. The 3DS, the
+          browser and the phone apps list them by name.</div>
+        <div class="libs" id="libs"></div>
+        <p style="margin:12px 0 0"><button class="primary" id="addlib2">+ Add a library</button></p></div>`,
+    general: `
+      <div class="sec"><h4>This server</h4>
+        <div style="max-width:420px">${field('sname', 'Server name (what the 3DS and the apps list)', st.name)}</div></div>
+      <div class="sec"><h4>Updates</h4>
+        <div class="kv"><span>Version</span><span>${esc(st.version)}</span></div>
+        <p style="margin:10px 0 0"><button class="small" id="updcheck">Check for updates</button> <span id="updres" class="hint"></span></p></div>
+      <div class="sec"><h4>FFmpeg</h4>
+        <div class="hint">Plays MP4, MKV and AVI files, and makes the 3D streams.</div>
+        <div class="kv" style="margin-top:8px"><span>Status</span><span>${ff.found ? esc(ff.version || 'found') : 'not found'}</span>
+          ${ff.found ? `<span>Where</span><span style="overflow-wrap:anywhere">${esc(ff.ffmpeg)}</span>` : ''}</div></div>`,
+    '3ds': `
+      <div class="sec"><h4>Old 3DS encoding</h4>
+        <div class="hint">An Old 3DS gets MP4/MKV/AVI as moflex this computer makes while it plays, so the computer has to
+          make it faster than it plays. A New 3DS plays them directly.</div>
+        <div style="max-width:420px"><label for="smode">Encoding</label>
+          <select id="smode">
+            <option value="auto" ${st.encodeMode === 'auto' ? 'selected' : ''}>Auto (recommended)</option>
+            <option value="best" ${st.encodeMode === 'best' ? 'selected' : ''}>Best quality</option>
+            <option value="fast" ${st.encodeMode === 'fast' ? 'selected' : ''}>Fast (for slower computers)</option>
+          </select></div>
+        <div class="hint" id="smodehint">${modeHint(st)}</div>
+        <p style="margin:12px 0 0"><button class="small" id="spdtest">Test this computer</button> <span class="hint">about a minute</span></p>
+        <div class="hint" id="spdres" style="margin-top:6px"></div></div>
+      <div class="sec"><h4>The moflex encoder</h4>
+        <div class="hint">Built in: <a class="lk" href="https://github.com/Oldhimaster1/Mobipeg-MOFLEX" target="_blank" rel="noopener">Mobipeg-MOFLEX</a>
+          by Movie Bot, with <a class="lk" href="https://github.com/brainphreak/clownsec-moflex-encoder/tree/main/patches" target="_blank" rel="noopener">these improvements</a>
+          (FFmpeg + x264, GPL).</div></div>`,
+    d3: `
+      <div class="sec"><h4>2D to 3D</h4>
+        <div class="hint">Turns ordinary 2D videos (and this computer's screen) into 3D as they play, with a depth model on
+          the graphics card. The test measures which models this computer keeps up with.</div>
+        <div class="kv" style="margin-top:10px"><span>Status</span><span>${st.depth3d ? 'on' : 'off'}</span>
+          ${st.depth3d ? `<span>3DS</span><span>${esc(d3Name(st.depth3d))}</span>
+          <span>Browser</span><span>${esc(d3Name(webTier))} at ${webEye}p${st.depth3dWebSpd ? ` (${x(st.depth3dWebSpd)} on the test)` : ''}</span>` : ''}</div>
+        <p style="margin:12px 0 0"><button class="small ${st.depth3d ? '' : 'primary'}" id="wizard">${st.depth3d ? 'Test again' : 'Set up 2D to 3D'}</button>
+          ${st.depth3d ? '<button class="small" id="d3off">Turn off</button>' : ''}</p></div>
+      ${st.depth3d ? `
+      <div class="sec"><h4>Choose by hand</h4>
+        <div class="row2">
+          <div><label for="sdepth">3DS depth model</label>
+            <select id="sdepth">${models.filter(m => tests.some(z => z.tier === m.tier) || m.tier === st.depth3d)
+              .map(m => opt(m.tier, m.label + speed3(m.tier), st.depth3d)).join('')}</select>
+            <div class="hint">Only the models the test ran. A 3DS offers Play in 3D when its kind streams at 1.2× or faster.</div></div>
+          <div><label for="sweb">Browser depth model</label>
+            <select id="sweb">${models.map(m => opt(m.tier, m.label, webTier)).join('')}</select>
+            <label for="sweye">Browser 3D picture (each eye)</label>
+            <select id="sweye">${[[1080, '1080p (sharpest)'], [720, '720p'], [360, '360p (lightest)']].map(([v, l]) => `<option value="${v}" ${webEye === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+            <div class="hint">Finer models and bigger pictures look better, but must keep up or the video stutters.</div></div>
+        </div></div>
+      <div class="sec"><h4>Mirroring in 3D</h4>
+        <div style="max-width:420px"><label for="smir3d">Pictures a second at most</label>
+          <select id="smir3d">${[[0, 'As fast as it goes'], [30, '30 a second'], [24, '24 a second'], [20, '20 a second'], [15, '15 a second']]
+            .map(([v, l]) => `<option value="${v}" ${(st.mirror3dFps || 0) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+        <div class="hint">Playing a demanding game with 3D on? Fewer pictures a second (or a lighter 3DS model) leaves the
+          graphics card more room for the game.</div></div>` : ''}`,
+    access: `
+      <div class="sec"><h4>On your network</h4>
+        ${tog('sremote', st.allowRemoteAdmin, 'Allow this setup page from other computers', 'Off: only this computer can change libraries and settings. Watching works either way.')}</div>
+      <div class="sec"><h4>Away from home</h4>
+        ${tog('sremoteon', st.remoteOn, 'Allow watching from outside the home (remote access)', { id: 'sremotehint', html: remoteHint(st) })}</div>
+      <div class="sec"><h4>Mirroring</h4>
+        ${tog('smirror', st.mirrorOn, 'Show this computer\'s screen on a 3DS', `The 3DS lists <b>Mirroring</b> next to your libraries: each screen in 2D, in 3D
+          (with 2D to 3D set up), or side by side for a 3D player or game. Only devices at home see it.
+          ${st.screens ? '' : '<b>No screen found on this computer.</b>'}`)}</div>`,
+    info: `
+      <div class="sec"><h4>TMDB</h4>
+        ${tog('stmdb', st.tmdbOn, 'Fill in missing movie and TV info and posters from TMDB', `For videos the Clownsec catalog doesn't know: found by an IMDb id in a folder or file
+          name (<code>{imdb-tt0086896}</code>), else by title and year.`)}
+        <div style="max-width:420px">${field('stmdbkey', 'Your own TMDB key (optional — otherwise asked through clownsec.com)', '', st.tmdbOwnKey ? 'set — leave empty to keep it, or type "none"' : 'API key or read-access token')}</div>
+        <div class="hint" style="margin-top:6px"><a class="lk" href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener">Get a TMDB key</a> ·
+          This product uses the TMDB API but is not endorsed or certified by TMDB.</div></div>
+      <div class="sec"><h4>Clownsec catalog</h4>
+        <div class="kv"><span>Movies</span><span>${st.catalog.movies}</span><span>Shows</span><span>${st.catalog.shows}</span></div>
+        <p style="margin:12px 0 0"><button class="small" id="refresh">Re-read every file's info</button></p></div>`,
+  };
+}
+
+function settingsDialog(tab) {
+  if (tab) setTab = tab;
+  const panes = setPanes();
+  setdlg.innerHTML = `<div class="setwrap">
+    <nav class="setnav"><div class="logo"><b>Big</b> <i>Top</i></div>
+      ${SET_TABS.map(([k, ic, l]) => `<button data-tab="${k}" class="${k === setTab ? 'on' : ''}"><span class="ic">${ic}</span><span class="lbl2">${l}</span></button>`).join('')}
+      <div class="ver">Version ${esc(state.version)}</div></nav>
+    <div class="setmain">
+      <div class="sethead"><h3 id="settitle"></h3><button class="x" id="xclose" title="Close">×</button></div>
+      ${SET_TABS.map(([k]) => `<div class="setpane" data-pane="${k}" ${k === setTab ? '' : 'hidden'}>${panes[k]}</div>`).join('')}
+      <div class="setfoot"><div class="err" id="xerr"></div><span class="hint" id="xsaved"></span>
+        <button id="xcancel">Close</button><button class="primary" id="xsave">Save</button></div>
+    </div></div>`;
+  const show = k => {
+    setTab = k;
+    setdlg.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === k));
+    setdlg.querySelectorAll('[data-pane]').forEach(p => p.hidden = p.dataset.pane !== k);
+    $('#settitle').textContent = SET_TABS.find(t => t[0] === k)[2];
+    $('#xsave').hidden = k === 'libs'; // libraries change as you go
+  };
+  setdlg.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => show(b.dataset.tab));
+  show(setTab);
+  if (!setdlg.open) setdlg.showModal();
+  renderLibs();
+  $('#addlib2').onclick = () => libDialog(null);
+  $('#xclose').onclick = $('#xcancel').onclick = () => setdlg.close();
+  $('#updcheck').onclick = async () => {
+    $('#updres').textContent = 'checking…';
     try { const u = await api('POST', '/admin/api/update/check');
           await loadState();
-          if (u.available) { // update from here: the bar's own button sits behind this window
-            $('#updres').innerHTML = ` — ${esc(u.latest)} is available. <button class="small primary" id="updnow">Update now</button>`;
-            $('#updnow').onclick = () => { close(); $('#updbtn').click(); };
-          } else $('#updres').textContent = ' — this is the latest version'; }
-    catch (x) { $('#updres').textContent = ' — ' + x.message; }
+          if (u.available) {
+            $('#updres').innerHTML = `${esc(u.latest)} is available. <button class="small primary" id="updnow">Update now</button>`;
+            $('#updnow').onclick = () => { setdlg.close(); $('#updbtn').click(); };
+          } else $('#updres').textContent = 'this is the latest version'; }
+    catch (x) { $('#updres').textContent = x.message; }
   };
-  $('#spdtest').onclick = async ev => {
-    ev.preventDefault();
+  $('#spdtest').onclick = async () => {
     const res = $('#spdres');
     res.textContent = 'Testing… (a 20-second 3D clip, in 2D and 3D, at best quality and at Fast)';
     try {
@@ -996,14 +1119,14 @@ function settingsDialog() {
       const use = t.useFast ? 'Fast' : 'Best quality';
       res.textContent = `Best quality: 2D ${x(t.speed2d)}, 3D ${x(t.speed3d)}. Fast: 2D ${x(t.fast2d)}, 3D ${x(t.fast3d)}. ` +
         (t.mode === 'auto' ? `Auto will use ${use}.` : `You chose ${t.mode === 'fast' ? 'Fast' : 'Best quality'}` +
-          (t.mode === 'best' && t.speed3d < 1.3 ? ' -- 3D may stutter; Auto or Fast would pick Fast.' : '.')) +
+          (t.mode === 'best' && t.speed3d < 1.3 ? ' — 3D may stutter; Auto or Fast would pick Fast.' : '.')) +
         (t.fast3d < 1.0 && t.fast2d >= 1.0 ? ' Even Fast is too slow for 3D here: play 3D videos in 2D on an Old 3DS (VIDEO > Format).' : '') +
         ' (Test clip: Big Buck Bunny, © Blender Foundation, CC BY 3.0.)';
       await loadState(); $('#smodehint').innerHTML = modeHint(state);
     } catch (x) { res.textContent = x.message; }
   };
-  $('#wizard').onclick = ev => { ev.preventDefault(); close(); setupWizard(); };
-  if ($('#d3off')) $('#d3off').onclick = async ev => { ev.preventDefault(); await api('POST', '/admin/api/depth3d/off'); await loadState(); close(); settingsDialog(); };
+  $('#wizard').onclick = () => { setdlg.close(); setupWizard(); };
+  if ($('#d3off')) $('#d3off').onclick = async () => { await api('POST', '/admin/api/depth3d/off'); await loadState(); settingsDialog(); };
   const wireKey = () => {
     if ($('#snetip')) {
       api('GET', '/admin/api/netcheck').then(n => {
@@ -1034,33 +1157,17 @@ function settingsDialog() {
   wireKey();
   $('#sremoteon').onchange = redrawRemote;
   $('#smode').onchange = () => { $('#smodehint').innerHTML = modeHint({ ...state, encodeMode: $('#smode').value }); };
-  $('#refresh').onclick = async ev => { ev.preventDefault(); await api('POST', '/admin/api/scan?refresh=1'); close(); poll(); };
+  $('#refresh').onclick = async () => { await api('POST', '/admin/api/scan?refresh=1'); setdlg.close(); poll(); };
   $('#xsave').onclick = async () => {
     const k = $('#stmdbkey').value.trim();
     const body = { name: $('#sname').value, allowRemoteAdmin: $('#sremote').checked, remoteOn: $('#sremoteon').checked, mirrorOn: $('#smirror').checked, encodeMode: $('#smode').value, tmdbOn: $('#stmdb').checked };
-    if ($('#sdepth')) { body.depth3dSize = $('#sdepth').value; body.mirror3dFps = +$('#smir3d').value; }
+    if ($('#sdepth')) { body.depth3dSize = $('#sdepth').value; body.mirror3dFps = +$('#smir3d').value; body.depth3dWebSize = $('#sweb').value; body.depth3dWebEye = +$('#sweye').value; }
     if ($('#sremoteon').checked && $('#srkey')) body.remoteKey = $('#srkey').value;
     if (k) body.tmdbKey = k.toLowerCase() === 'none' ? '' : k; // empty: keep what is set
-    try { await api('PUT', '/admin/api/settings', body); close(); refresh(); }
+    $('#xerr').textContent = '';
+    try { await api('PUT', '/admin/api/settings', body); await refresh(); settingsDialog(); $('#xsaved').textContent = 'Saved ✓'; }
     catch (x) { $('#xerr').textContent = x.message; }
   };
-}
-
-
-// 2D to 3D by hand: a lighter depth size, or fewer pictures a second when mirroring, leave the
-// graphics card more room (a heavy game alongside 3D mirroring)
-function d3Choices(st) {
-  const tests = st.depth3dTests || [];
-  const sizes = [['448', 'Finest (448)'], ['392', 'Fine (392)'], ['322', 'Lighter (322)'], ['midas', 'Lightest (MiDaS)']];
-  const speed = (t) => { const r = tests.find(x => x.tier === t); return r ? ` -- ${Math.round(r.fps)} pictures/s here` : ''; };
-  const opt = (v, l, cur) => `<option value="${v}" ${cur === v ? 'selected' : ''}>${esc(l)}</option>`;
-  const rates = [[0, 'As fast as it goes'], [30, '30 a second'], [24, '24 a second'], [20, '20 a second'], [15, '15 a second']];
-  return `<div style="max-width:420px"><label for="sdepth">2D to 3D depth size</label>
-      <select id="sdepth">${sizes.map(([v, l]) => opt(v, l + speed(v), st.depth3d)).join('')}</select></div>
-    <div style="max-width:420px"><label for="smir3d">2D to 3D mirroring, pictures a second at most</label>
-      <select id="smir3d">${rates.map(([v, l]) => `<option value="${v}" ${(st.mirror3dFps || 0) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
-    <div class="hint">Playing a demanding game with 3D on? A lighter depth size, or fewer pictures a second, leaves
-      the graphics card more room for the game (the 3D gets a little rougher, or the picture a little less smooth).</div>`;
 }
 
 // ---------- first-run setup: the computer's speed, and 2D to 3D ----------
@@ -1078,7 +1185,7 @@ async function setupWizard() {
     const ff = state.ffmpeg && state.ffmpeg.found;
     let body = '', acts = '';
     if (W.step === 'welcome') {
-      body = `<p>Welcome to Clownsec Big Top. Two quick steps get this computer ready:</p>
+      body = `<p>Welcome to Big Top. Two quick steps get this computer ready:</p>
         <ol><li><b>Speed test</b> -- how fast this computer makes the moflex an Old 3DS plays MP4/MKV/AVI as (about a minute).</li>
         <li><b>2D to 3D</b> (optional) -- watch 2D videos in 3D: this computer estimates each picture's depth as it plays.</li></ol>
         ${ff ? '' : '<p class="err">FFmpeg isn\'t installed yet -- both tests need it. Get it from the bar at the top of the page, then open this again from Settings.</p>'}`;
@@ -1172,8 +1279,8 @@ $('#ffbtn').onclick = async () => {
 };
 
 // ---------- wiring ----------
-$('#addlib').onclick = () => libDialog(null);
-$('#setbtn').onclick = settingsDialog;
+$('#addlib').onclick = () => settingsDialog('libs');
+$('#setbtn').onclick = () => settingsDialog();
 $('#pvlc').onclick = openVLC;
 $('#updnotes').onclick = ev => { ev.preventDefault(); notesDialog(); };
 $('#updbtn').onclick = async () => {

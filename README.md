@@ -1,4 +1,4 @@
-# Clownsec Big Top
+# Big Top
 
 A small media server that streams your **moflex** library from a computer to the
 [Clownsec 3DS video player](https://github.com/brainphreak/clownsec-moflex-player) — like Plex or

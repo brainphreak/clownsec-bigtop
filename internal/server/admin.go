@@ -155,6 +155,8 @@ func (s *Server) adState(w http.ResponseWriter, r *http.Request) {
 		"remoteOn": c.RemoteOn, "remoteKey": c.RemoteKey, "remoteLocked": len(lockedOut()),
 		"mirrorOn": c.MirrorOn, "screens": len(media.Screens()),
 		"depth3dTests": c.Depth3DTests, "mirror3dFps": c.Mirror3DFps,
+		"depth3dWeb": c.Depth3DWeb, "depth3dWebEye": c.Depth3DWebEye, "depth3dWebSpd": c.Depth3DWebSpd,
+		"depth3dModels": s.depth3DModels(),
 	})
 }
 
@@ -221,6 +223,8 @@ func (s *Server) adSettings(w http.ResponseWriter, r *http.Request) {
 		MirrorOn         *bool   `json:"mirrorOn"`
 		Depth3DSize      *string `json:"depth3dSize"` // a depth size by hand: "448", "392", "322", "midas"
 		Mirror3DFps      *int    `json:"mirror3dFps"` // 0, 15, 20, 24, 30
+		Depth3DWebSize   *string `json:"depth3dWebSize"` // the browser's depth size by hand
+		Depth3DWebEye    *int    `json:"depth3dWebEye"`  // the browser's 2D-to-3D picture: 1080, 720, 360
 	}
 	if err := readJSON(r, &in); err != nil {
 		bad(w, err.Error())
@@ -280,6 +284,12 @@ func (s *Server) adSettings(w http.ResponseWriter, r *http.Request) {
 		if in.MirrorOn != nil {
 			c.MirrorOn = *in.MirrorOn
 		}
+		if in.Depth3DWebSize != nil && c.Depth3D != "" && tierNum(*in.Depth3DWebSize) >= 0 && *in.Depth3DWebSize != c.Depth3DWeb {
+			c.Depth3DWeb, c.Depth3DWebSpd = *in.Depth3DWebSize, 0 // not measured at this size
+		}
+		if in.Depth3DWebEye != nil && (*in.Depth3DWebEye == 1080 || *in.Depth3DWebEye == 720 || *in.Depth3DWebEye == 360) {
+			c.Depth3DWebEye = *in.Depth3DWebEye
+		}
 		if in.RemoteOn != nil {
 			if c.RemoteOn && c.RemoteKey == "" {
 				c.RemoteKey = NewRemoteKey()
@@ -305,7 +315,7 @@ func (s *Server) adSettings(w http.ResponseWriter, r *http.Request) {
 type libIn struct {
 	Name    string   `json:"name"`
 	Folders []string `json:"folders"`
-	Type    string   `json:"type"` // "" mixed, "tv", "movies"
+	Type    string   `json:"type"` // "movies", "tv", "docs", "music", "home" (no new mixed ones)
 }
 
 func (in *libIn) check() string {
@@ -329,6 +339,9 @@ func (in *libIn) check() string {
 		return "Add at least one folder."
 	}
 	in.Folders = f
+	if library.LibType(in.Type) == library.TypeMixed {
+		return "Choose what this library holds (movies, TV shows, documentaries, music videos or home videos)."
+	}
 	return ""
 }
 

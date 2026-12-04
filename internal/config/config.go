@@ -153,6 +153,9 @@ func Load(dir string) (*Config, error) {
 		rand.Read(b)
 		c.ID, changed = hex.EncodeToString(b), true
 	}
+	if strings.EqualFold(strings.TrimSpace(c.Name), "clownsec big top") { // the old name
+		c.Name, changed = "BIG TOP", true
+	}
 	if c.Name == "" {
 		h, _ := os.Hostname()
 		h = strings.TrimSuffix(h, ".local") // macOS hostnames carry the mDNS suffix

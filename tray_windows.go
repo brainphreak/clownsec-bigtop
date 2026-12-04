@@ -150,7 +150,7 @@ func runTray(a TrayActions) {
 	wc := wndClassEx{WndProc: trayCallback, Instance: inst, ClassName: cls}
 	wc.Size = uint32(unsafe.Sizeof(wc))
 	pRegisterClassExW.Call(uintptr(unsafe.Pointer(&wc)))
-	title, _ := syscall.UTF16PtrFromString("Clownsec Big Top")
+	title, _ := syscall.UTF16PtrFromString("Big Top")
 	hwnd, _, _ := pCreateWindowExW.Call(0, uintptr(unsafe.Pointer(cls)), uintptr(unsafe.Pointer(title)),
 		0, 0, 0, 0, 0, 0, 0, inst, 0) // never shown
 	if hwnd == 0 {
@@ -167,7 +167,7 @@ func runTray(a TrayActions) {
 	trayNID.Flags = nifMessage | nifIcon | nifTip
 	trayNID.CallbackMessage = wmTray
 	trayNID.Icon = icon
-	u16("Clownsec Big Top "+a.Version+" - running", trayNID.Tip[:])
+	u16("Big Top "+a.Version+" - running", trayNID.Tip[:])
 	trayAdd()
 
 	var m winMsg
@@ -206,7 +206,7 @@ func trayMenu(hwnd uintptr) {
 		pAppendMenuW.Call(menu, mfString|flags, id, uintptr(unsafe.Pointer(p)))
 	}
 	sep := func() { pAppendMenuW.Call(menu, mfSeparator, 0, 0) }
-	add(0, "Clownsec Big Top "+trayAct.Version, mfGrayed)
+	add(0, "Big Top "+trayAct.Version, mfGrayed)
 	sep()
 	add(1, "Open setup page", 0)
 	label, enabled := trayAct.UpdateLabel()

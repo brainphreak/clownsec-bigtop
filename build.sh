@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds Clownsec Big Top for Windows, macOS and Linux into dist/, the version in every file name
+# Builds Big Top for Windows, macOS and Linux into dist/, the version in every file name
 # (and shown in the server's window and setup page) so a copy says which build it is:
 #   ClownsecBigTop-<v>.exe (+ -windows.zip), clownsec-bigtop-<v>-macos-arm64 / -macos-intel .command (+ .zip),
 #   clownsec-bigtop-<v>-linux-amd64, clownsec-bigtop-<v>-x86_64.AppImage, SHA256SUMS.txt
@@ -49,7 +49,7 @@ if command -v mksquashfs >/dev/null 2>&1; then
     cat > "$APPDIR/clownsec-bigtop.desktop" <<DESK
 [Desktop Entry]
 Type=Application
-Name=Clownsec Big Top
+Name=Big Top
 Comment=Stream your moflex library to the Clownsec 3DS video player
 Exec=clownsec-bigtop
 Icon=clownsec-bigtop
