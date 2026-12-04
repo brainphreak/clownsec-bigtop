@@ -284,9 +284,18 @@ func (s *Server) AppTiers() []int {
 	if len(c.Depth3DSpeeds) == 0 {
 		return nil
 	}
+	// a smaller model of the same kind is never slower: one that keeps up vouches for those below it
+	// (a single short timing can come out low)
+	fastest := map[bool]int{} // Large or not -> the widest that keeps up
+	for n, f := range c.Depth3DSpeeds {
+		if t := tierNum(n); t > 0 && f >= depth3d.AppNeedFps {
+			l := t >= depth3d.LargeTier
+			fastest[l] = max(fastest[l], t%depth3d.LargeTier)
+		}
+	}
 	var out []int
 	for _, t := range installedTiers(s.Depth3D.Pk.Status(), 0) {
-		if c.Depth3DSpeeds[tierName(t)] >= depth3d.AppNeedFps {
+		if t%depth3d.LargeTier <= fastest[t >= depth3d.LargeTier] {
 			out = append(out, t)
 		}
 	}
