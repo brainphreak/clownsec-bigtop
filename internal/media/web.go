@@ -315,8 +315,9 @@ func (t *Tool) webTranscode3D(ctx context.Context, j WebJob, dir, ff string) err
 	ea = append(ea, "-sn", "-dn")
 	ea = append(ea, t.BrowserEncoder().Args(kbps)...) // the graphics chip's encoder where it works
 	ea = append(ea, "-force_key_frames", fmt.Sprintf("expr:gte(t,n_forced*%d)", SegSec),
-		"-c:a", "aac", "-ac", "2", "-ar", "48000", "-b:a", "160k", "-shortest",
-		"-output_ts_offset", fmt.Sprintf("%.3f", start),
+		"-c:a", "aac", "-ac", "2", "-ar", "48000", "-b:a", "160k")
+	ea = append(ea, Shortest(ff)...)
+	ea = append(ea, "-output_ts_offset", fmt.Sprintf("%.3f", start),
 		"-f", "hls", "-hls_time", fmt.Sprint(SegSec), "-hls_list_size", "0", "-start_number", fmt.Sprint(j.Seg),
 		"-hls_flags", "independent_segments+temp_file", "-muxdelay", "0", "-muxpreload", "0",
 		"-hls_segment_filename", filepath.Join(dir, "s%05d.ts"), filepath.Join(dir, "ffmpeg.m3u8"))

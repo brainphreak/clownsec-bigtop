@@ -15,6 +15,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/brainphreak/clownsec-bigtop/internal/media"
 	"log"
 	"math"
 	"os"
@@ -316,7 +317,7 @@ func (j *Jobs) convert(ctx context.Context, x *Job) error {
 				na++
 			}
 		}
-		ea = append(ea, "-shortest")
+		ea = append(ea, media.Shortest(ff)...)
 	}
 	ea = append(ea, "-metadata", "title="+x.Name+" (3D)", "-metadata:s:v:0", "stereo_mode=left_right",
 		"-movflags", "+faststart", "-f", "mp4", part)

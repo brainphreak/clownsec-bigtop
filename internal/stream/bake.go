@@ -14,6 +14,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/brainphreak/clownsec-bigtop/internal/media"
 	"log"
 	"math"
 	"os/exec"
@@ -184,7 +185,8 @@ func (m *Manager) runBaked3D(ctx context.Context, s *Session, src Source, opt Op
 		ea = append(ea, "-filter_complex", bakeGraph("[0:v]", "fsbs", opt.Bake, W, H, "")+";[v]format=yuv420p[vo]", "-map", "[vo]")
 	}
 	if ai >= 0 {
-		ea = append(ea, "-map", fmt.Sprintf("1:%d", ai), "-c:a", "aac", "-b:a", "192k", "-ac", "2", "-shortest")
+		ea = append(ea, "-map", fmt.Sprintf("1:%d", ai), "-c:a", "aac", "-b:a", "192k", "-ac", "2")
+		ea = append(ea, media.Shortest(ff)...)
 	}
 	ea = append(ea, enc.Args(s.Kbps, gop(s, false), false)...)
 	ea = append(ea, hlsArgs(s.Dir, false)...)

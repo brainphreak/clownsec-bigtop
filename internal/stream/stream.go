@@ -18,6 +18,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/brainphreak/clownsec-bigtop/internal/media"
 	"io"
 	"log"
 	"math"
@@ -520,7 +521,8 @@ func (m *Manager) runRGBD(ctx context.Context, s *Session, src Source, opt Optio
 	ai := audioIndex(src, opt)
 	if src.Live == nil && ai >= 0 {
 		ea = append(ea, input(src, opt)...)
-		ea = append(ea, "-map", "0:v", "-map", fmt.Sprintf("1:%d", ai), "-c:a", "aac", "-b:a", "192k", "-ac", "2", "-shortest")
+		ea = append(ea, "-map", "0:v", "-map", fmt.Sprintf("1:%d", ai), "-c:a", "aac", "-b:a", "192k", "-ac", "2")
+		ea = append(ea, media.Shortest(ff)...)
 	} else {
 		ea = append(ea, "-map", "0:v")
 	}
