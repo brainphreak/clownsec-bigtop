@@ -317,13 +317,25 @@ func (s *Server) depth3DTest() ([]d3Result, d3Result, error) {
 // film; 392 streamed the film at full speed). The 3DS streams are far less affected (1.68x / 1.33x).
 const webMin = 2.0
 
+// webMinHEVC: the same measured on the 10-bit HEVC clip (the decode's cost is in the number): the
+// 3DS's margin
+const webMinHEVC = config.Depth3DMin
+
 // depth3DWebTest: the browser's 2D to 3D -- the biggest picture (WebEyeHeights) at which some
 // installed depth size keeps up, and at it the finest such size (else the fastest tried). Picture
 // first: the browser shows up to 1080p per eye, where a sharper picture shows more than a finer depth.
 func (s *Server) depth3DWebTest(from int) (int, float64, int, []d3Web) {
-	path, err := s.Media.SpeedClip()
+	// the HEVC clip: what a real film costs to decode, so a small margin is enough; else the H.264
+	// clip and the old margin
+	need := webMinHEVC
+	d3Step("Making the HEVC test clip")
+	path, err := s.Media.SpeedClipHEVC()
 	if err != nil {
-		return from, 0, 0, nil
+		log.Printf("2D to 3D browser test: no HEVC clip (%v): the H.264 one", err)
+		need = webMin
+		if path, err = s.Media.SpeedClip(); err != nil {
+			return from, 0, 0, nil
+		}
 	}
 	m, err := s.Media.Probe(path)
 	if err != nil {
@@ -365,10 +377,10 @@ func (s *Server) depth3DWebTest(from int) (int, float64, int, []d3Web) {
 			if spd > bestSpd {
 				best, bestSpd, bestEye = t, spd, eye
 			}
-			if spd >= webMin {
+			if spd >= need {
 				return t, spd, eye, tried
 			}
-			if fps > 4*24*webMin {
+			if fps > 4*24*need {
 				break // the depth was far from the limit: the picture is too big here, not the model
 			}
 		}

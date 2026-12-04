@@ -277,6 +277,7 @@ func (t *Tool) webTranscode3D(ctx context.Context, j WebJob, dir, ff string) err
 	if start > 0 {
 		da = append(da, "-ss", fmt.Sprintf("%.3f", start))
 	}
+	da = append(da, hwDecode...) // the graphics chip decodes (an HEVC film otherwise takes much of the processor)
 	da = append(da, "-i", j.Path)
 	if j.DurMs > 0 {
 		da = append(da, "-t", fmt.Sprintf("%.3f", float64(j.DurMs)/1000))
@@ -310,9 +311,10 @@ func (t *Tool) webTranscode3D(ctx context.Context, j WebJob, dir, ff string) err
 	if a := pickAudio(Job{Media: m, Audio: j.Audio}); a >= 0 {
 		ea = append(ea, "-map", fmt.Sprintf("1:%d", a))
 	}
-	ea = append(ea, "-sn", "-dn",
-		"-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-maxrate", "14M", "-bufsize", "28M",
-		"-profile:v", "high", "-pix_fmt", "yuv420p", "-force_key_frames", fmt.Sprintf("expr:gte(t,n_forced*%d)", SegSec),
+	kbps := max(3000, 2*fw*fh*24/1000*4/10) // ~0.2 bits a pixel: 3840x1080 at 24 fps -> ~10 Mb/s
+	ea = append(ea, "-sn", "-dn")
+	ea = append(ea, t.BrowserEncoder().Args(kbps)...) // the graphics chip's encoder where it works
+	ea = append(ea, "-force_key_frames", fmt.Sprintf("expr:gte(t,n_forced*%d)", SegSec),
 		"-c:a", "aac", "-ac", "2", "-ar", "48000", "-b:a", "160k", "-shortest",
 		"-output_ts_offset", fmt.Sprintf("%.3f", start),
 		"-f", "hls", "-hls_time", fmt.Sprint(SegSec), "-hls_list_size", "0", "-start_number", fmt.Sprint(j.Seg),
