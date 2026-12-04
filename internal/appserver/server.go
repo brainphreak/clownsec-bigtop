@@ -43,6 +43,8 @@ type Server struct {
 	LiveTiers func() []int
 	// AppPick: the stream test's depth size and eye height (-1, 0: not tested)
 	AppPick func() (int, int)
+	// MirrorSound: the FFmpeg input for this computer's sound when mirroring (Big Top's own; nil: FFmpeg's)
+	MirrorSound func() []string
 
 	clientMu sync.Mutex
 	clients  map[string]*clientPlay // a phone's latest stream (one each)
@@ -429,8 +431,12 @@ func (s *Server) play(w http.ResponseWriter, r *http.Request) {
 		if fps <= 0 {
 			fps = 30
 		}
-		capt := s.Media.ScreenCapture(sc, fps, nil, true)
-		src = stream.Source{Live: capt.Video, Name: "Screen"}
+		var sound []string
+		if s.MirrorSound != nil {
+			sound = s.MirrorSound()
+		}
+		capt := s.Media.ScreenCapture(sc, fps, sound, true)
+		src = stream.Source{Live: capt.Video, LiveAudio: capt.Audio, LiveMuxed: capt.Muxed, Name: "Screen"}
 		opt.Fps, opt.StartMs = fps, 0
 	} else {
 		p, m, err := s.media(req.ID)

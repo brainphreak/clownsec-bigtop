@@ -25,6 +25,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -40,7 +41,11 @@ type Source struct {
 	Path  string         // a file ...
 	Media *library.Media // ... and its streams (ffprobe)
 	Live  []string       // or: ffmpeg input options for a live picture (the screen), "-i" included
-	Name  string
+	// LiveAudio: the live picture's sound as its own input ("-i" included; nil: none), or LiveMuxed:
+	// the sound is in the picture's input
+	LiveAudio []string
+	LiveMuxed bool
+	Name      string
 }
 
 // Options: how.
@@ -459,7 +464,13 @@ func (m *Manager) runPlain(ctx context.Context, s *Session, src Source, opt Opti
 		vmap = fmt.Sprintf("0:%d", src.Media.Video)
 	}
 	a = append(a, "-map", vmap, "-vf", videoChain(src, s))
-	if ai := audioIndex(src, opt); ai >= 0 {
+	if src.Live != nil && src.LiveAudio != nil {
+		n := len(a) - 4 // the inputs go before the maps
+		a = slices.Concat(a[:n:n], src.LiveAudio, a[n:])
+		a = append(a, "-map", "1:a:0", "-c:a", "aac", "-b:a", "192k", "-ac", "2")
+	} else if src.Live != nil && src.LiveMuxed {
+		a = append(a, "-map", "0:a:0?", "-c:a", "aac", "-b:a", "192k", "-ac", "2")
+	} else if ai := audioIndex(src, opt); ai >= 0 {
 		a = append(a, "-map", fmt.Sprintf("0:%d", ai), "-c:a", "aac", "-b:a", "192k", "-ac", "2")
 	}
 	a = append(a, enc.Args(s.Kbps, gop(s, s.Live), s.Live)...)
@@ -523,6 +534,19 @@ func (m *Manager) runRGBD(ctx context.Context, s *Session, src Source, opt Optio
 		ea = append(ea, input(src, opt)...)
 		ea = append(ea, "-map", "0:v", "-map", fmt.Sprintf("1:%d", ai), "-c:a", "aac", "-b:a", "192k", "-ac", "2")
 		ea = append(ea, media.Shortest(ff)...)
+	} else if src.Live != nil && src.LiveAudio != nil {
+		// the picture comes timed from 0 through the pipe: the sound too (wall-clock times would sit
+		// far apart, and FFmpeg would hold one back to line them up)
+		var in []string
+		for i := 0; i < len(src.LiveAudio); i++ {
+			if src.LiveAudio[i] == "-use_wallclock_as_timestamps" {
+				i++
+				continue
+			}
+			in = append(in, src.LiveAudio[i])
+		}
+		ea = append(ea, in...)
+		ea = append(ea, "-map", "0:v", "-map", "1:a:0", "-c:a", "aac", "-b:a", "192k", "-ac", "2")
 	} else {
 		ea = append(ea, "-map", "0:v")
 	}

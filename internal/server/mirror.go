@@ -177,6 +177,9 @@ func (s *Server) mirrorJob(w http.ResponseWriter, r *http.Request, stereo bool) 
 
 // loopbackIn: the FFmpeg input for what the computer is playing where Big Top records it itself
 // (Windows: /api/mirror/sound.pcm); nil = FFmpeg records it, or there's none.
+// MirrorSound: the computer's sound for the phone apps' mirroring (loopbackIn)
+func (s *Server) MirrorSound() []string { return s.loopbackIn(nil) }
+
 func (s *Server) loopbackIn(r *http.Request) []string {
 	if !loopbackSupported {
 		return nil
