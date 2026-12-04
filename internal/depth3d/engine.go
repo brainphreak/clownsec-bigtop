@@ -202,9 +202,10 @@ func (e *Engine) Measure(tier, frames int) (float64, error) {
 	return fps, err
 }
 
-// AppNeedFps: what a depth size must manage for the phone apps' streams (a 24 fps film with a
-// quarter to spare; their eyes are drawn alongside the depth, not after it)
-const AppNeedFps = 30.0
+// AppNeedFps: what a depth size must manage (Bench) for the phone apps' streams: as for the 3DS --
+// a stream whose eyes the computer draws (a 2560x720 picture encoded) runs at about two thirds of
+// the Bench number (an M4: Small 518 benched 36 and streamed 0.97x real time, 448 benched 45: 1.9x)
+const AppNeedFps = NeedFps
 
 // NeedFps: what a depth size must manage to be picked -- a 30 fps video (the most a stream sends)
 // with room for the encoder, which runs at the same time on the same computer.
