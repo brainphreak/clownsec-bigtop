@@ -258,12 +258,19 @@ func (t *Tool) transcodeMoflex(ctx context.Context, j Job, layout string, q int,
 			bw, bh = 800, 480
 		}
 		pa := []string{"-hide_banner", "-nostdin", "-v", "error"}
+		if j.clocked() { // the sound is clock-stamped: the picture too, both counted from T0 (Job.Clock)
+			pa = append(pa, gameClock...)
+			pa = append(pa, wallClock...)
+		}
 		pa = append(pa, j.Live.Video...)
 		pa = append(pa, j.Live.Audio...)
 		pa = append(pa, "-map", "0:v:0", "-vf", fmt.Sprintf("scale=%d:%d:force_original_aspect_ratio=decrease:force_divisible_by=2,format=yuv420p", bw, bh))
 		muxed := j.Live.Audio != nil
 		if muxed {
 			pa = append(pa, "-map", "1:a:0", "-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2")
+		}
+		if j.clocked() && j.T0Ms > 0 {
+			pa = append(pa, "-output_ts_offset", fmt.Sprintf("-%.3f", float64(j.T0Ms)/1000))
 		}
 		pa = append(pa, "-c:v", "rawvideo", "-fflags", "+nobuffer+flush_packets", "-flush_packets", "1", "-f", "nut", "pipe:1")
 		capt = exec.CommandContext(ctx, ff, pa...)
@@ -274,6 +281,7 @@ func (t *Tool) transcodeMoflex(ctx context.Context, j Job, layout string, q int,
 		lj := *j.Live
 		lj.Video, lj.Audio, lj.Muxed = []string{"-f", "nut", "-i", "pipe:0"}, nil, muxed
 		j.Live = &lj
+		j.Clock = false // the pipe's times are already counted from T0: the encoder takes them as they are
 	}
 	cmd := exec.CommandContext(ctx, enc, MoflexArgs(j, layout, q)...)
 	hideWindow(cmd)

@@ -26,8 +26,17 @@ type Job struct {
 	DurMs   int64    // stop after this much video (0 = to the end); the speed test
 	Live    *Capture // mirroring: read this live source instead of Path (Media describes it)
 	Game    bool     // mirroring in Game mode: the least delay (see liveEnc)
-	T0Ms    int64    // Game mode: the stream's time 0 as a Unix time in ms (its timestamps count from it)
+	// Clock: mirroring whose sound is its own input (Windows' sound via Big Top, Linux's PulseAudio):
+	// the picture and the sound both stamped with the time they arrive and counted from T0Ms, as in
+	// Game mode. The sound always carries the clock's time; the picture counted from 0 beside it, and
+	// newer FFmpeg (8+) no longer brings the sound back to 0 -- it sat decades "ahead" and none of it
+	// was ever sent: mirroring on Windows had no sound.
+	Clock bool
+	T0Ms  int64 // Game mode / Clock: the stream's time 0 as a Unix time in ms (its timestamps count from it)
 }
+
+// clocked: a live job timed by the clock (Game mode, or Clock) -- see Job.Clock
+func (j Job) clocked() bool { return j.Live != nil && (j.Game || j.Clock) }
 
 // Size is the frame the 3DS gets: the source's shape (its pixel aspect applied), shrunk to fit
 // 400x240 (2D) or 800x480 (side by side, like the Plex path), never enlarged, even numbers.
@@ -85,7 +94,7 @@ func Args(j Job) []string {
 		}
 	}
 	a := []string{"-hide_banner", "-nostdin", "-v", "error"}
-	if j.Live != nil && j.Game {
+	if j.clocked() {
 		a = append(a, gameClock...)
 	}
 	in, vsel, asel := srcIn(j, 0, true, true, audio)

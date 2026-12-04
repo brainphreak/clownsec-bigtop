@@ -148,7 +148,10 @@ func (s *Server) mirrorJob(w http.ResponseWriter, r *http.Request, stereo bool) 
 		smallSendBuffer(r)
 	}
 	j = media.Job{Path: "screen", Live: c, Media: media.LiveMedia(sc, c), Stereo: stereo || sbs, Audio: -1, Burn: -1, Game: game}
-	if game {
+	// the computer's sound as its own input (Windows, Linux) carries the clock's time: the picture is
+	// timed the same way, or newer FFmpeg never sends the sound (2D to 3D times both from 0 instead)
+	j.Clock = !conv && c.Audio != nil && !c.Muxed
+	if game || j.Clock {
 		j.T0Ms = time.Now().UnixMilli()
 	}
 	if game && fps > 30 { // more pictures, more bits: 2D 1200k (900k at 30), 3D 2400k (1600k-2000k at 30)

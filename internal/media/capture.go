@@ -62,7 +62,7 @@ func srcIn(j Job, base int, video, sound bool, audio int) (args []string, v, a s
 		n := base
 		if video {
 			args = append(args, LiveIn...)
-			if j.Game {
+			if j.clocked() {
 				args = append(args, wallClock...)
 			}
 			args = append(args, c.Video...)
@@ -121,7 +121,7 @@ var (
 // gameOut: Game mode's timestamps count from j.T0Ms (a Unix time the 3DS is told), so the 3DS can
 // tell how old each picture is when it shows it -- the clock-stamped times less T0.
 func gameOut(j Job) []string {
-	if j.Live == nil || !j.Game || j.T0Ms <= 0 {
+	if !j.clocked() || j.T0Ms <= 0 {
 		return nil
 	}
 	// each picture's length in its PES header: the 3DS can use a picture the moment it is in,
