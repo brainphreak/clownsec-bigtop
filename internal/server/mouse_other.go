@@ -1,4 +1,4 @@
-//go:build !windows
+//go:build !windows && !darwin
 
 package server
 
@@ -11,3 +11,5 @@ func pointerAt() (int, int, bool) { return 0, 0, false }
 func typeText(t string) {}
 
 func typeKey(name string) {}
+
+func controlOK() bool { return true }

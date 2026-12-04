@@ -136,3 +136,6 @@ func typeKey(name string) {
 // Windows reads both INPUT shapes as 40 bytes (64-bit): don't build if they aren't
 var _ = [1]struct{}{}[unsafe.Sizeof(keyInput{})-40]
 var _ = [1]struct{}{}[unsafe.Sizeof(mouseInput{})-40]
+
+// controlOK: nothing to allow on Windows.
+func controlOK() bool { return true }

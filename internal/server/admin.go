@@ -153,7 +153,7 @@ func (s *Server) adState(w http.ResponseWriter, r *http.Request) {
 		"update": s.Updater.Status(), "ffmpeg": s.Media.Status(), "setupDone": c.SetupDone, "depth3d": c.Depth3D,
 		"tmdbOn": !c.TMDBOff, "tmdbOwnKey": c.TMDBKey != "", // the key itself never leaves Big Top
 		"remoteOn": c.RemoteOn, "remoteKey": c.RemoteKey, "remoteLocked": len(lockedOut()),
-		"mirrorOn": c.MirrorOn, "screens": len(media.Screens()), "screenAllowed": media.ScreenAllowed(), "screenHelp": media.ScreenPermHelp,
+		"mirrorOn": c.MirrorOn, "screens": len(media.Screens()), "screenAllowed": media.ScreenAllowed(), "screenHelp": media.ScreenPermHelp, "controlAllowed": controlOK(),
 		"depth3dTests": c.Depth3DTests, "mirror3dFps": c.Mirror3DFps,
 		"depth3dWeb": c.Depth3DWeb, "depth3dWebEye": c.Depth3DWebEye, "depth3dWebSpd": c.Depth3DWebSpd,
 		"depth3dModels": s.depth3DModels(),

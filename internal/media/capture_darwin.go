@@ -6,7 +6,13 @@ import "fmt"
 
 // screens: macOS -- FFmpeg's avfoundation names them "Capture screen 0", 1, ...; their sizes come
 // from the capture itself, so one entry per screen FFmpeg lists isn't needed: the main one.
-func screens() []Screen { return []Screen{{N: 0, Primary: true}} }
+func screens() []Screen {
+	sc := Screen{N: 0, Primary: true}
+	if w, h, _, _, ok := MainDisplay(); ok { // in pixels, as the capture comes
+		sc.W, sc.H = w, h
+	}
+	return []Screen{sc}
+}
 
 func (t *Tool) screenInput(s Screen, fps int, cursor string) []string {
 	return []string{"-f", "avfoundation", "-framerate", fmt.Sprint(fps),
