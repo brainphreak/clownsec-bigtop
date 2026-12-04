@@ -344,6 +344,9 @@ func (s *Server) apiWeb(w http.ResponseWriter, r *http.Request) {
 		if label == "hsbs" || label == "fsbs" {
 			j.Frame = label
 		}
+		if label == "hou" || label == "fou" { // over/under: made full side-by-side (media.OUFilter)
+			j.Frame, j.OU = "fsbs", label
+		}
 		if src := q.Get("src"); src == "2d" || src == "hsbs" || src == "fsbs" {
 			j.Frame = src
 		}

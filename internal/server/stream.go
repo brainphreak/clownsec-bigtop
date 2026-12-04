@@ -168,11 +168,14 @@ func (s *Server) startStream(w http.ResponseWriter, r *http.Request) (media.Job,
 		}
 		return s.claimStream(r, lj)
 	}
-	_, m, path := s.mediaOf(r.PathValue("id"))
+	it, m, path := s.mediaOf(r.PathValue("id"))
 	if path == "" {
 		http.NotFound(w, r)
 		return j, nil, nil
 	}
+	s.Store.RLock()
+	ou := it.Info().Is3D
+	s.Store.RUnlock()
 	if m == nil {
 		http.Error(w, "Big Top can't read this file", http.StatusUnsupportedMediaType)
 		return j, nil, nil
@@ -184,6 +187,9 @@ func (s *Server) startStream(w http.ResponseWriter, r *http.Request) (media.Job,
 	t, _ := strconv.ParseInt(ts, 10, 64)
 	f, _ := strconv.Atoi(q.Get("fmt"))
 	j = media.Job{Path: path, Media: m, StartMs: t, Stereo: f != 0, Audio: -1, Burn: -1}
+	if ou == "hou" || ou == "fou" { // over/under: side by side or one eye for the 3DS
+		j.OU, j.Media = ou, media.OUMedia(m, ou, j.Stereo)
+	}
 	if n, err := strconv.Atoi(q.Get("audio")); err == nil && n >= 0 && n < len(m.Audio) {
 		j.Audio = m.Audio[n].Index
 	}

@@ -20,6 +20,7 @@ type Job struct {
 	Media   *library.Media
 	StartMs int64
 	Stereo  bool     // the player wants a 3D-sized frame (side-by-side source): up to 800x480, not 400x240
+	OU      string   // an over/under source ("hou", "fou"): rearranged first (OUFilter); Media is its size after
 	Audio   int      // ffmpeg stream index of the audio track (-1 = the file's default)
 	Burn    int      // ffmpeg stream index of a subtitle to burn into the picture (-1 = none)
 	Kbps    int      // video bitrate (0 = the default for the size)
@@ -103,6 +104,9 @@ func Args(j Job) []string {
 	var chain []string
 	if m.Interl {
 		chain = append(chain, "yadif")
+	}
+	if f := OUFilter(j.OU, j.Stereo); f != "" {
+		chain = append(chain, f)
 	}
 	chain = append(chain, fmt.Sprintf("scale=%d:%d", w, h), "setsar=1", "format=yuv420p")
 	if j.Burn >= 0 { // the picture subtitle goes on at full size, before the shrink
@@ -271,4 +275,38 @@ func liveEnc(j Job, kbps int) []string {
 	}
 	return []string{"-tune", "zerolatency", "-x264-params", "sliced-threads=0:threads=1",
 		"-maxrate", fmt.Sprintf("%dk", kbps), "-bufsize", fmt.Sprintf("%dk", max(kbps/8, 100)), "-g", "120"}
+}
+
+// Over/under sources (OU "hou" / "fou"): the 3DS (and Big Top's own players) take side by side or
+// 2D, so the frame is rearranged first -- both eyes side by side (full: each eye whole), or the
+// left (top) eye alone. A half OU eye is half height: stretched back.
+
+// OUFilter: the filter that rearranges an OU frame ("" for anything else).
+func OUFilter(layout string, stereo bool) string {
+	if layout != "hou" && layout != "fou" {
+		return ""
+	}
+	f := "stereo3d=abl:ml" // the top eye alone
+	if stereo {
+		f = "stereo3d=abl:sbsl"
+	}
+	if layout == "hou" {
+		f += ",scale=w=iw:h=ih*2:flags=lanczos"
+	}
+	return f
+}
+
+// OUMedia: what an OU source looks like after OUFilter (its size; the rest the same).
+func OUMedia(m *library.Media, layout string, stereo bool) *library.Media {
+	if m == nil || (layout != "hou" && layout != "fou") {
+		return m
+	}
+	c := *m
+	if stereo {
+		c.W *= 2
+	}
+	if layout == "fou" {
+		c.H /= 2
+	}
+	return &c
 }

@@ -195,8 +195,11 @@ func (s *Server) itemEntry(it *library.Item, client string, full bool) Entry {
 	e := Entry{Type: "movie", ID: it.ID, Title: in.Title, Year: in.Year, Genres: in.Genres,
 		Runtime: in.Runtime, Is3D: library.Stereo3D(in.Is3D), Poster: it.Poster != "", Size: it.Size, Super: it.Super,
 		Kind: s.kindOf(it), Added: it.Added}
-	if in.Is3D == "hsbs" || in.Is3D == "fsbs" {
+	switch in.Is3D {
+	case "hsbs", "fsbs":
 		e.Layout = in.Is3D
+	case "hou", "fou": // the 3DS has no over/under: Big Top sends it side by side (media.OUFilter)
+		e.Layout = "fsbs"
 	}
 	if it.IsEpisode() {
 		e.Type, e.Season, e.Episode = "episode", in.Season, in.Episode

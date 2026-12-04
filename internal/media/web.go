@@ -51,6 +51,7 @@ type WebJob struct {
 	Frame string
 	View  string
 	Swap  bool
+	OU    string // an over/under source ("hou", "fou"): made full side-by-side first (Frame "fsbs")
 
 	// AltAudio: a moflex's extra audio track as raw PCM (s16le) from this URL -- Big Top's own,
 	// starting where the moflex input does -- instead of the in-band track
@@ -152,6 +153,9 @@ func WebArgs(j WebJob, dir string) []string {
 		var chain []string
 		if m.Interl {
 			chain = append(chain, "yadif")
+		}
+		if f := OUFilter(j.OU, true); f != "" {
+			chain = append(chain, f)
 		}
 		// square pixels (a DVD's are not) -- except side-by-side, where the layout says how the
 		// eyes are packed whatever the file claims -- then at most maxW x 1080

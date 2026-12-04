@@ -112,6 +112,9 @@ func MoflexArgs(j Job, layout string, q int) []string {
 	if m.Interl {
 		pre = append(pre, "yadif")
 	}
+	if f := OUFilter(j.OU, layout == "hsbs" || layout == "fsbs"); f != "" {
+		pre = append(pre, f)
+	}
 	if float64(num)/float64(den) > 30.5 { // 50/60 fps: every other frame (the 3DS shows 30 at most)
 		den *= 2
 	}
