@@ -236,6 +236,29 @@ func (p *Packages) install(tiers []int, midas bool) error {
 	if err := unzip(filepath.Join(p.Dir, rp.File.File), filepath.Join(p.Dir, "runtime")); err != nil {
 		return fmt.Errorf("unpacking ONNX Runtime: %w", err)
 	}
+	// models the old list had that the new one doesn't (bigger sizes added by hand) stay, while
+	// their files are here
+	p.mu.Lock()
+	old := p.man
+	p.mu.Unlock()
+	if old != nil {
+		have := map[string]bool{}
+		for _, m := range man.Models {
+			have[m.File.File] = true
+		}
+		added := false
+		for _, m := range old.Models {
+			if !have[m.File.File] && exists(filepath.Join(p.Dir, m.File.File)) {
+				man.Models = append(man.Models, m)
+				added = true
+			}
+		}
+		if added {
+			if b, err := json.MarshalIndent(man, "", "  "); err == nil {
+				raw = b
+			}
+		}
+	}
 	if err := os.WriteFile(filepath.Join(p.Dir, "depth3d.json"), raw, 0o644); err != nil {
 		return err
 	}
