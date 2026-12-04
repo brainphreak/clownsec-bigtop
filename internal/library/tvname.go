@@ -12,10 +12,17 @@ import (
 // TVNameVer: bump when ParseTV reads names differently (TV libraries are identified again).
 const TVNameVer = 1
 
+// What a library holds, as the user says (like Plex's library types). Each reads its files one of
+// three ways (ParseMode): as episodes of the show their folder names (TV), as films whatever their
+// names say (movies, music videos, home videos), or by the name (mixed, documentaries -- which may
+// be films or series).
 const (
 	TypeMixed  = ""
 	TypeTV     = "tv"
 	TypeMovies = "movies"
+	TypeDocs   = "docs"
+	TypeMusic  = "music"
+	TypeHome   = "home"
 )
 
 // LibType normalises a library type.
@@ -25,8 +32,41 @@ func LibType(t string) string {
 		return TypeTV
 	case "movies", "movie", "films":
 		return TypeMovies
+	case "docs", "documentaries", "documentary":
+		return TypeDocs
+	case "music", "music videos", "musicvideo":
+		return TypeMusic
+	case "home", "home videos", "personal":
+		return TypeHome
 	}
 	return TypeMixed
+}
+
+// ParseMode: how a library of type t reads its files' names: TypeTV, TypeMovies or TypeMixed.
+func ParseMode(t string) string {
+	switch LibType(t) {
+	case TypeTV:
+		return TypeTV
+	case TypeMovies, TypeMusic, TypeHome:
+		return TypeMovies
+	}
+	return TypeMixed
+}
+
+// LookupOK: whether TMDB knows this library's kind of video (not music videos or home videos).
+func LookupOK(t string) bool { lt := LibType(t); return lt != TypeMusic && lt != TypeHome }
+
+// DefaultKind: a title's kind in a library of type t, unless the user set one.
+func DefaultKind(t string) string {
+	switch LibType(t) {
+	case TypeDocs:
+		return "documentary"
+	case TypeMusic:
+		return "musicvideo"
+	case TypeHome:
+		return "home"
+	}
+	return "movie"
 }
 
 var (

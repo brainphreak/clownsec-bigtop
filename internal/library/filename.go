@@ -45,9 +45,17 @@ var (
 	reFullSbs = regexp.MustCompile(`\b(full ?|f ?)sbs\b`)
 	reSbs     = regexp.MustCompile(`\b(sbs|lr)\b`)
 	re3D      = regexp.MustCompile(`\b3d\b`)
+	re2D      = regexp.MustCompile(`\b2d\b`) // "BEOWULF_3D_2d", "TOP_CAT-2d": the 2D copy of a 3D release
 	reLrTok   = regexp.MustCompile(`(?i)\blrf?\b`)
 	// the side-by-side tags out of the title ("Avatar Half-SBS 2009" -> "Avatar 2009")
 	reSbsTag = regexp.MustCompile(`(?i)[(\[]?\b(?:(?:half|full|h|f)[ ._-]?)?sbs\b[)\]]?`)
+)
+
+// over/under (top-and-bottom) tags
+var (
+	reHalfOU = regexp.MustCompile(`\b(?:half[ ]?(?:ou|tab|top[ ]?(?:and[ ]?)?bottom|over[ ]?under)|h[ ]?ou|h[ ]?tab)\b`)
+	reFullOU = regexp.MustCompile(`\b(?:full[ ]?(?:ou|tab|top[ ]?(?:and[ ]?)?bottom|over[ ]?under)|f[ ]?ou|f[ ]?tab)\b`)
+	reOU     = regexp.MustCompile(`\b(?:ou|tab|top[ ]?(?:and[ ]?)?bottom|over[ ]?under)\b`)
 )
 
 // NameLayout: what a file name says about 3D -- (1, "half-sbs" / "full-sbs") for a side-by-side
@@ -55,6 +63,14 @@ var (
 func NameLayout(name string) (int, string) {
 	low := strings.ToLower(strings.NewReplacer("_", " ", ".", " ", "-", " ").Replace(name))
 	switch {
+	case re2D.MatchString(low):
+		return 0, ""
+	case reHalfOU.MatchString(low):
+		return 1, "half-ou"
+	case reFullOU.MatchString(low):
+		return 1, "full-ou"
+	case reOU.MatchString(low) && re3D.MatchString(low): // a bare "OU" / "TAB" only beside "3D"
+		return 1, "half-ou"
 	case reHalfSbs.MatchString(low):
 		return 1, "half-sbs"
 	case reFullSbs.MatchString(low):

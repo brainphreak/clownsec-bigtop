@@ -79,6 +79,16 @@ func NewConverterSize(s *Session, w, h, outW, outH int, set Settings) *Converter
 func (c *Converter) Frame(img []byte, sbs []byte) error {
 	mw, mh := c.sess.W, c.sess.H
 	resizeRGB(img, c.W, c.H, c.small, mw, mh)
+	if err := c.estimate(); err != nil {
+		return err
+	}
+	return c.eyes(img, sbs)
+}
+
+// estimate runs the model on c.small (this frame at the model's size, RGB 0..1) and leaves the
+// depth, normalised (0 far .. 1 near) and smoothed over time, in c.depth.
+func (c *Converter) estimate() error {
+	mw, mh := c.sess.W, c.sess.H
 	c.sess.mu.Lock()
 	in := c.sess.Input()
 	plane := mw * mh
@@ -133,8 +143,35 @@ func (c *Converter) Frame(img []byte, sbs []byte) error {
 	copy(c.prev, c.depth)
 	c.small, c.prevSm = c.prevSm, c.small
 	c.have = true
+	return nil
+}
 
-	resizeF(c.depth, mw, mh, c.full, c.W, c.H)
+// Depth: stage one of a pipeline -- this frame's depth (the model, on the GPU, and the smoothing
+// over time), copied into dst (DepthLen values). Frames must come in order.
+func (c *Converter) Depth(img []byte, dst []float32) error {
+	resizeRGB(img, c.W, c.H, c.small, c.sess.W, c.sess.H)
+	if err := c.estimate(); err != nil {
+		return err
+	}
+	copy(dst, c.depth)
+	return nil
+}
+
+// DepthLen: the size of a Depth result.
+func (c *Converter) DepthLen() int { return c.sess.W * c.sess.H }
+
+// EyesFrom: stage two (the CPU) -- the two eyes from img and its Depth. It can run while Depth
+// works on a later frame (they share nothing but the settings), not alongside another EyesFrom.
+func (c *Converter) EyesFrom(img []byte, dep []float32, sbs []byte) error {
+	return c.eyesWith(dep, img, sbs)
+}
+
+// eyes: the two eyes from img and the depth estimate() left.
+func (c *Converter) eyes(img []byte, sbs []byte) error { return c.eyesWith(c.depth, img, sbs) }
+
+func (c *Converter) eyesWith(dep []float32, img []byte, sbs []byte) error {
+	mw, mh := c.sess.W, c.sess.H
+	resizeF(dep, mw, mh, c.full, c.W, c.H)
 	if c.S.Edge > 0 { // tuned at the 3DS's 400 px: the same share of the picture at other sizes
 		e := int(float32(c.S.Edge)*float32(c.W)/400 + 0.5)
 		dilateH(c.full, c.tmp, c.W, c.H, max(1, e))
@@ -244,19 +281,36 @@ func dilateH(d, tmp []float32, w, h, r int) {
 }
 
 func dilateHRows(d, tmp []float32, w, r, ya, yb int) {
+	// van Herk / Gil-Werman: the max over a 2r+1 window from block-wise running maxima, about 3
+	// comparisons a pixel whatever r is (the edge fix at 1080p is r ~ 30)
+	k := 2*r + 1
+	n := w + 2*r
+	pad := make([]float32, n)
+	g := make([]float32, n)  // max from the start of each k-block up to i
+	hs := make([]float32, n) // max from i to the end of its k-block
+	neg := float32(math.Inf(-1))
+	for i := 0; i < r; i++ {
+		pad[i], pad[n-1-i] = neg, neg
+	}
 	for y := ya; y < yb; y++ {
 		row, src := d[y*w:(y+1)*w], tmp[y*w:(y+1)*w]
-		for x := range row {
-			m := src[x]
-			for k := 1; k <= r; k++ {
-				if x-k >= 0 && src[x-k] > m {
-					m = src[x-k]
-				}
-				if x+k < w && src[x+k] > m {
-					m = src[x+k]
-				}
+		copy(pad[r:r+w], src)
+		for i := 0; i < n; i++ {
+			if i%k == 0 {
+				g[i] = pad[i]
+			} else {
+				g[i] = max(g[i-1], pad[i])
 			}
-			row[x] = m
+		}
+		for i := n - 1; i >= 0; i-- {
+			if i == n-1 || (i+1)%k == 0 {
+				hs[i] = pad[i]
+			} else {
+				hs[i] = max(hs[i+1], pad[i])
+			}
+		}
+		for x := range row {
+			row[x] = max(hs[x], g[x+k-1])
 		}
 	}
 }

@@ -294,6 +294,11 @@ func (r *Runtime) NewSession(model []byte, inName, outName string, h, w int, gpu
 	} else if gpu && r.GPUNote != "" {
 		dev = "CPU (" + r.GPUNote + ")"
 	}
+	if !strings.HasPrefix(dev, "CPU") {
+		// the model runs on the graphics chip: one CPU thread is plenty, and ORT's threads spin
+		// between runs -- half the cores busy-waiting, taken from the eyes being drawn meanwhile
+		r.call(fnSetIntraOpNumThreads, *opts, 1)
+	}
 	s := &Session{r: r, H: h, W: w, in: cstr(inName), out: cstr(outName), Device: dev,
 		buf: make([]float32, 3*h*w), x: &runScratch{}, shape: [4]int64{1, 3, int64(h), int64(w)}}
 	pin.Pin(s)

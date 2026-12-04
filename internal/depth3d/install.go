@@ -390,3 +390,18 @@ func absf(v float64) float64 {
 	}
 	return v
 }
+
+// LargeTier: Distill-Any-Depth Large's tiers are LargeTier + its input width (Small's are the
+// width itself), so one number still names a model and its size.
+const LargeTier = 10000
+
+// TierLabel: a depth model for people.
+func TierLabel(t int) string {
+	switch {
+	case t == 0:
+		return "MiDaS (light)"
+	case t > LargeTier:
+		return fmt.Sprintf("Distill-Any-Depth Large %d", t-LargeTier)
+	}
+	return fmt.Sprintf("Distill-Any-Depth Small %d", t)
+}

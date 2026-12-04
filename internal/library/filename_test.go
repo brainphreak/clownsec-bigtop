@@ -90,3 +90,40 @@ func TestIsEpisodeSpecials(t *testing.T) {
 		}
 	}
 }
+
+func TestNameLayout2DTag(t *testing.T) {
+	for name, want := range map[string]int{
+		"BEOWULF_3D_2d":                           0,
+		"TOP_CAT-2d":                              0,
+		"THE_LION_KING.2d":                        0,
+		"MR_PEABODY_SHERMAN_3D_HSBS":              1,
+		"Piranha 3DD (2012) {edition-3D Half 3D}": 1,
+		"Titanic (1997).1080p.hevc":               0,
+	} {
+		if got, _ := NameLayout(name); got != want {
+			t.Errorf("%s: %d, want %d", name, got, want)
+		}
+	}
+}
+
+func TestShapeLayout(t *testing.T) {
+	for _, c := range []struct {
+		in   string
+		w, h int
+		want string
+	}{
+		{"fsbs", 1920, 1040, "hsbs"}, // named Full SBS, really half
+		{"hsbs", 3840, 1040, "fsbs"}, // named Half SBS, really full
+		{"", 3840, 1080, "fsbs"},
+		{"", 1920, 800, ""},          // a 2.4:1 film
+		{"", 2760, 1000, ""},         // 2.76:1 Ultra Panavision
+		{"fsbs", 2880, 1080, "fsbs"}, // a full SBS 4:3 film
+		{"fou", 1920, 1080, "hou"},
+		{"hou", 1920, 2160, "fou"},
+		{"hsbs", 1920, 1080, "hsbs"},
+	} {
+		if got := ShapeLayout(c.in, c.w, c.h); got != c.want {
+			t.Errorf("%q %dx%d: %q, want %q", c.in, c.w, c.h, got, c.want)
+		}
+	}
+}

@@ -268,11 +268,13 @@ func (sc *Scanner) scanLib(lib *library.Library, refresh bool) {
 			}
 			sc.Store.Unlock()
 			sc.identify(it, lib)
-		} else if refresh || (library.IsMoflex(it.Path) && !it.Checked3D) ||
-			(!library.IsMoflex(it.Path) && it.Rules3D < library.Rules3DVer) {
-			// a moflex from before Big Top read 3D from the file itself, or another video from
-			// before the current 3D rules: once, for its 3D label and layout
+		} else if refresh || (library.IsMoflex(it.Path) && !it.Checked3D) {
+			// a moflex from before Big Top read 3D from the file itself: once, for its 3D label
 			sc.identify(it, lib)
+		} else if !library.IsMoflex(it.Path) && it.Rules3D < library.Rules3DVer {
+			// another video from before the current 3D rules: once, for its 3D label and layout
+			// (its title, catalog / TMDB match and poster stay)
+			sc.relabel3D(it, lib)
 		}
 		if it.Named != named {
 			sc.Store.Lock()
@@ -305,6 +307,41 @@ func (sc *Scanner) scanLib(lib *library.Library, refresh bool) {
 	sc.Store.Dirty()
 }
 
+// nameLayout: how a (non-moflex) frame splits, by the file name ("" = 2D; "3D" alone = half SBS,
+// the common rip)
+func nameLayout(p library.Parsed) string {
+	if p.Is3D != 1 {
+		return ""
+	}
+	if l := map[string]string{"half-sbs": "hsbs", "full-sbs": "fsbs", "half-ou": "hou", "full-ou": "fou"}[p.Layout]; l != "" {
+		return l
+	}
+	return "hsbs"
+}
+
+// relabel3D: a known (non-moflex) file under newer 3D rules -- its 3D label again from its name
+// and the frame shape already read; everything else stays.
+func (sc *Scanner) relabel3D(it *library.Item, lib *library.Library) {
+	if it.Media == nil {
+		sc.identify(it, lib)
+		return
+	}
+	var p library.Parsed
+	switch library.LibType(lib.Type) {
+	case library.TypeTV:
+		p = library.ParseTV(it.Path, lib.Folders)
+	case library.TypeMovies:
+		p = library.ParseMovieName(it.Path)
+	default:
+		p = library.ParseName(it.Path)
+	}
+	l := nameLayout(p)
+	sc.Store.Lock()
+	defer sc.Store.Unlock()
+	it.Detected.Is3D = library.ShapeLayout(l, it.Media.W, it.Media.H)
+	it.Rules3D = library.Rules3DVer
+}
+
 func exists(p string) bool { _, err := os.Stat(p); return err == nil }
 
 func hashID(parts ...string) string {
@@ -333,10 +370,7 @@ func (sc *Scanner) identify(it *library.Item, lib *library.Library) {
 	if p.Is3D == 1 {
 		det.Is3D = "3d"
 		if !library.IsMoflex(it.Path) { // other formats: say how the frame splits
-			det.Is3D = map[string]string{"half-sbs": "hsbs", "full-sbs": "fsbs"}[p.Layout]
-			if det.Is3D == "" {
-				det.Is3D = "hsbs" // the common 3D rip layout
-			}
+			det.Is3D = nameLayout(p)
 		}
 	}
 	if p.IsEpisode() {
@@ -468,20 +502,27 @@ func (sc *Scanner) identify(it *library.Item, lib *library.Library) {
 
 	// not moflex: its streams (length, audio and subtitle tracks), for transcoding
 	var med *library.Media
-	if !library.IsMoflex(it.Path) && sc.Media != nil && sc.Media.Available() {
-		if m, err := sc.Media.Probe(it.Path); err == nil {
-			m.Probed, med = it.MTime, m
-			if det.Runtime == 0 && m.DurMs > 0 {
-				det.Runtime = int((m.DurMs + 30000) / 60000)
+	if !library.IsMoflex(it.Path) {
+		sc.Store.RLock()
+		if it.Media != nil && it.Media.Probed == it.MTime { // read before and unchanged: not again
+			c := *it.Media
+			med = &c
+		}
+		sc.Store.RUnlock()
+		if med == nil && sc.Media != nil && sc.Media.Available() {
+			if m, err := sc.Media.Probe(it.Path); err == nil {
+				m.Probed, med = it.MTime, m
+			} else {
+				log.Printf("ffprobe %s: %v", filepath.Base(it.Path), err)
 			}
-			// a double-wide frame is full side-by-side by its shape alone, whatever the name says
-			// (the player's rule: two 16:9 halves are 3.55:1; the widest films are 2.76:1 --
-			// Ultra Panavision, "The Hateful Eight", "Dust Bunny" -- so the line is 3:1, not 2.7)
-			if m.W > 0 && m.H > 0 && m.W*10 > m.H*30 {
-				det.Is3D = "fsbs"
+		}
+		if med != nil {
+			if det.Runtime == 0 && med.DurMs > 0 {
+				det.Runtime = int((med.DurMs + 30000) / 60000)
 			}
-		} else {
-			log.Printf("ffprobe %s: %v", filepath.Base(it.Path), err)
+			// the frame's shape over the name's half / full; a double-wide frame is full
+			// side-by-side whatever the name says (library.ShapeLayout)
+			det.Is3D = library.ShapeLayout(det.Is3D, med.W, med.H)
 		}
 	}
 

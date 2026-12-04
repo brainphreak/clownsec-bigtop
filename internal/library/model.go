@@ -20,7 +20,7 @@ type Library struct {
 // NameKey: how a library's files are read -- an item read another way (the type changed, or the
 // TV name rules did) is identified again on the next scan. Mixed libraries keep "".
 func (l *Library) NameKey() string {
-	switch LibType(l.Type) {
+	switch ParseMode(l.Type) {
 	case TypeTV:
 		return "tv" + strconv.Itoa(TVNameVer)
 	case TypeMovies:
@@ -49,7 +49,7 @@ type Info struct {
 }
 
 // Kinds a title can be (TV episodes are grouped into shows instead).
-var Kinds = []string{"movie", "short", "musicvideo"}
+var Kinds = []string{"movie", "documentary", "short", "musicvideo", "home"}
 
 // KindOf normalises a kind; anything unknown is a movie.
 func KindOf(k string) string {
@@ -161,7 +161,29 @@ type Media struct {
 
 // Rules3DVer: bump when the 3D rules change (name tags, the frame's shape), so files identified
 // before are identified once more on the next scan.
-const Rules3DVer = 2 // 2: a frame is double-wide over 3:1, not 2.7:1 (2.76:1 films were taken for 3D)
+const Rules3DVer = 3 // 2: a frame is double-wide over 3:1, not 2.7:1 (2.76:1 films were taken for 3D); 3: a "2D" tag wins, the shape corrects half/full
+
+// ShapeLayout: the frame's shape over what the name says about half and full. A double-wide
+// frame (over 3:1: two 16:9 halves are 3.55:1, the widest films 2.76:1) is full side-by-side
+// whatever the name says; a "full SBS" frame under 2:1 would have eyes narrower than square, so it
+// is half; over/under the same way (a full OU frame is about square or taller, a half one wide).
+func ShapeLayout(is3d string, w, h int) string {
+	if w <= 0 || h <= 0 {
+		return is3d
+	}
+	r := float64(w) / float64(h)
+	switch {
+	case r > 3:
+		return "fsbs"
+	case is3d == "fsbs" && r < 2:
+		return "hsbs"
+	case is3d == "fou" && r > 1.5:
+		return "hou"
+	case is3d == "hou" && r < 1:
+		return "fou"
+	}
+	return is3d
+}
 
 // ProbeVer: bump when Probe records something new, so entries from before are probed again.
 const ProbeVer = 1
