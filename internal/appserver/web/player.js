@@ -467,6 +467,21 @@ let seeking = false;
 byId('seek').addEventListener('input', () => { seeking = true; byId('time').textContent = `${fmt(byId('seek').value / 1000 * P.durMs)} / ${fmt(P.durMs)}`; });
 byId('seek').addEventListener('change', () => { seeking = false; seekTo(byId('seek').value / 1000 * P.durMs); });
 byId('pPlay').onclick = togglePlay;
+// volume (this device's own; kept for next time)
+function setVol(v) {
+  vid.volume = clampV(v); vid.muted = false;
+  byId('pVol').value = vid.volume; ls.set('vol', vid.volume); volIcon();
+}
+const clampV = v => Math.min(1, Math.max(0, Math.round(v * 20) / 20));
+function volIcon() { byId('pMute').textContent = vid.muted || vid.volume === 0 ? '🔇' : vid.volume < 0.5 ? '🔉' : '🔊'; }
+vid.volume = clampV(ls.get('vol', 1)); vid.muted = false;
+byId('pVol').value = vid.volume; volIcon();
+byId('pVol').oninput = e => setVol(+e.target.value);
+byId('pMute').onclick = () => { vid.muted = !vid.muted; volIcon(); };
+vid.addEventListener('volumechange', volIcon);
+// whether any sound has come through (the VR panel says so: a video with no sound, or a browser
+// that isn't letting it play)
+const soundBytes = () => vid.webkitAudioDecodedByteCount ?? vid.mozDecodedAudioBytes ?? null;
 byId('pBack').onclick = closePlayer;
 byId('pVR').onclick = () => enterVR().catch(e => msg('VR: ' + e.message));
 byId('pFS').onclick = () => {

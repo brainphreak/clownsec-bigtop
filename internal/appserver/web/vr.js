@@ -538,6 +538,8 @@ const MAIN = (() => {
     { id: 'm-src', label: () => 'Video:  ' + srcLabel() + '  ▾', act: () => { xr.menu = 'src'; } },
     { id: 'm-bg', label: () => 'Background:  ' + bgOf(xr.bg).label + '  ▾', act: () => { xr.menu = 'bg'; } },
     { id: 'm-lib', label: '☰  Library', act: () => libOpen() },
+    { id: 'v-', label: '🔉  −', act: () => setVol(vid.volume - 0.1) },
+    { id: 'v+', label: '🔊  +', act: () => setVol(vid.volume + 0.1) },
     { id: 'm-party', label: () => P.party && PT.v ? `👥 ${P.party} · ${PT.v.members}` : '👥  Together', act: () => { if (P.party) partyLeave(); else partyStart(); } },
   ]);
   return b;
@@ -546,7 +548,7 @@ const MAIN = (() => {
 let panelKey = '';
 function drawPanel(hover) {
   const t = Math.floor(nowMs() / 1000);
-  const key = [t, P.party, PT.v && PT.v.members, vid.paused, P.strength, P.conv, xr.size.toFixed(2), xr.dist, xr.curved, P.src, xr.bg, xr.menu, xr.arOK,
+  const key = [t, vid.volume, vid.muted, P.party, PT.v && PT.v.members, vid.paused, P.strength, P.conv, xr.size.toFixed(2), xr.dist, xr.curved, P.src, xr.bg, xr.menu, xr.arOK,
     hover && hover.id, hover && hover.bar && Math.round(hover.u * 200)].join('|');
   if (key === panelKey) return;
   panelKey = key;
@@ -588,7 +590,9 @@ function drawPanel(hover) {
     c.textAlign = 'left';
   }
   c.font = '24px system-ui, sans-serif'; c.fillStyle = '#888'; c.textAlign = 'center';
-  c.fillText(`3D ${P.strength.toFixed(1)} · screen depth ${P.conv.toFixed(2)} · ${xr.size.toFixed(1)} m screen at ${xr.dist.toFixed(1)} m`, PW / 2, 136);
+  const sb = soundBytes(), quiet = sb === 0 && !vid.paused && vid.currentTime > 4;
+  const vol = vid.muted ? 'sound off' : `volume ${Math.round(vid.volume * 100)}%` + (quiet ? ' (no sound coming through)' : '');
+  c.fillText(`3D ${P.strength.toFixed(1)} · depth ${P.conv.toFixed(2)} · ${xr.size.toFixed(1)} m at ${xr.dist.toFixed(1)} m · ${vol}`, PW / 2, 136);
   c.textAlign = 'left';
   gl.bindTexture(gl.TEXTURE_2D, R.panelTex);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, panelCv);
