@@ -23,9 +23,12 @@ import (
 //	DELETE /api/party/{id}?client= leave (the stream stops when the last one leaves)
 
 type partyMember struct {
-	Seen    time.Time
-	Waiting bool // loading: everyone holds until it's ready
+	Seen      time.Time
+	Waiting   bool      // loading: everyone holds until it's ready
+	WaitSince time.Time // (a wait this old is not held for: a device that never says it's ready can't stop everyone)
 }
+
+const partyMaxWait = 15 * time.Second
 
 type party struct {
 	ID      string
@@ -70,6 +73,19 @@ func (p *party) held() bool {
 	return false
 }
 
+// expireWaits: a member loading for too long no longer holds everyone (the clock carries on from
+// where it was held, not jumping ahead)
+func (p *party) expireWaits(now time.Time) {
+	for _, m := range p.members {
+		if m.Waiting && now.Sub(m.WaitSince) > partyMaxWait {
+			p.settle(now)
+			m.Waiting = false
+			p.At = now
+			p.Ver++
+		}
+	}
+}
+
 // pos: where it is now (the clock runs only while playing and nobody is loading)
 func (p *party) pos(now time.Time) int64 {
 	if !p.Playing || p.held() {
@@ -89,6 +105,7 @@ func (p *party) view(now time.Time) partyView {
 // prune (locked): members gone quiet leave; a party with nobody left ends (its stream with it)
 func (s *Server) prunePartiesLocked(now time.Time) {
 	for id, p := range parties.m {
+		p.expireWaits(now)
 		for c, m := range p.members {
 			if now.Sub(m.Seen) > partyGone {
 				p.settle(now)
@@ -189,7 +206,7 @@ func (s *Server) partyStart(w http.ResponseWriter, r *http.Request) {
 			if itemID(o.Item) != id {
 				continue
 			}
-			o.members[q.Client] = &partyMember{Seen: now, Waiting: true}
+			o.members[q.Client] = &partyMember{Seen: now} // (it says itself when it's loading)
 			o.Ver++
 			v := o.view(now)
 			v.Joined = true
@@ -290,6 +307,9 @@ func (s *Server) partySet(w http.ResponseWriter, r *http.Request) {
 	}
 	if q.Waiting != nil && m.Waiting != *q.Waiting {
 		m.Waiting = *q.Waiting
+		if m.Waiting {
+			m.WaitSince = now
+		}
 	}
 	p.Ver++
 	v := p.view(now)
