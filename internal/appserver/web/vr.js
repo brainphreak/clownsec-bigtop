@@ -540,7 +540,11 @@ const MAIN = (() => {
     { id: 'm-lib', label: '☰  Library', act: () => libOpen() },
     { id: 'v-', label: '🔉  −', act: () => setVol(vid.volume - 0.1) },
     { id: 'v+', label: '🔊  +', act: () => setVol(vid.volume + 0.1) },
-    { id: 'm-party', label: () => P.party && PT.v ? `👥 ${P.party} · ${PT.v.members}` : '👥  Together', act: () => { if (P.party) partyLeave(); else partyStart(); } },
+    { id: 'm-party', label: () => P.party && PT.v ? `👥 ${P.party} · ${PT.v.members}` : '👥  Together', act: () => {
+      // others watching: the library's Together tab (join one); else start one / leave
+      if (!P.party && PT.list.some(v => v.id !== P.party)) { libOpen(); L.lib = 'party'; L.view = 'grid'; LIB.key = ''; }
+      else if (P.party) partyLeave(); else partyStart();
+    } },
   ]);
   return b;
 })();

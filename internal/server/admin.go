@@ -109,6 +109,12 @@ func (s *Server) page(w http.ResponseWriter, r *http.Request) {
 		s.toSecureApp(w, r, "/app/")
 		return
 	}
+	// once set up, Big Top opens on the library and player (/app/); this page -- setup, libraries,
+	// settings, updates, Quit -- is ?admin (the library page's ⚙ Big Top button)
+	if _, ok := r.URL.Query()["admin"]; !ok && s.App != nil && s.Cfg.Snapshot().SetupDone {
+		http.Redirect(w, r, "/app/", http.StatusFound)
+		return
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Write(web.Index)

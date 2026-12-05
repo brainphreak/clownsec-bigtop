@@ -55,7 +55,14 @@ async function partyStart() {
   try {
     const v = await api('POST', 'api/party', { client: PT.client, item: itemOf(), src: P.src, stream: P.stream, posMs: Math.round(nowMs()), playing: !vid.paused });
     partyBegin(v);
-    msg(`Watching together: ${v.id}. Others open Big Top and press 👥 Watch together.`);
+    if (v.joined) {   // someone was watching this already: with them, on their stream
+      if (v.stream && v.stream.id !== P.stream.id) {
+        P.src = v.src; byId('pSrc').value = v.src;
+        useStream(v.stream, partyPos());
+        partyWaiting(true);
+      }
+      msg(`Joined ${v.id}: ${v.members} watching together.`);
+    } else msg(`Watching together: ${v.id}. Others press 👥 Together on the same title, or 👥 Watch together in the library.`);
     setTimeout(() => msg(''), 6000);
   } catch (e) { msg('Could not start: ' + e.message); }
 }
@@ -198,32 +205,55 @@ function partyNewStream(st, atMs) {
 function partyLabel(v) {
   const b = byId('pParty');
   v = v || PT.v;
-  b.textContent = P.party && v ? `👥 ${v.id} · ${v.members} watching` : '👥 Together';
+  const going = PT.list.filter(x => x.id !== P.party).length;
+  b.textContent = P.party && v ? `👥 ${v.id} · ${v.members} watching` : going ? `👥 Together (${going} going: join)` : '👥 Together';
   if (typeof panelKey !== 'undefined') panelKey = '';
 }
-byId('pParty').onclick = () => {
-  if (P.party) { if (confirm(`Stop watching together (${P.party})? The others carry on.`)) partyLeave(); }
-  else partyStart();
-};
+// 👥 (the player's and the library page's): the parties going (join one), a code to type, start
+// one for what's playing, or leave
+async function partyDialog() {
+  const others = (await partyList()).filter(v => v.id !== P.party);
+  open(`<h2>Watch together</h2>` +
+    (others.length ? others.map(v => `<div class="card lib"><div class="grow"><div class="name">${esc(v.item.name)}</div>
+      <div class="folders">${v.members} watching · ${v.playing ? 'playing' : 'paused'} at ${fmtTime(v.posMs)} · code ${esc(v.id)}</div></div>
+      <div class="wbtns"><button class="primary" data-join="${esc(v.id)}">Join</button></div></div>`).join('')
+      : '<p class="hint">Nobody else is watching together right now.</p>') +
+    `<div class="row" style="margin-top:12px;gap:8px;align-items:center"><span>Join with a code</span>
+      <input id="pcode" maxlength="4" placeholder="ABCD" autocapitalize="characters" autocomplete="off"
+        style="width:7em;text-transform:uppercase;letter-spacing:3px;font-size:18px">
+      <button id="pcodego">Join</button><span class="hint" id="pcodemsg"></span></div>` +
+    `<div class="actions" style="margin-top:14px">` +
+    (P.party ? `<button data-leave>Leave ${esc(P.party)} (the others carry on)</button>`
+      : shareable() ? `<button class="primary" data-new>Start one for ${esc(P.item.name)}</button>`
+      : '<span class="hint">To start one: play a film or episode, then press 👥 Together.</span>') +
+    `<button data-x>Close</button></div>`);
+  const q = s => document.querySelector(s);
+  document.querySelectorAll('[data-join]').forEach(b => b.onclick = () => { close(); partyJoin(b.dataset.join); });
+  const go = async () => {
+    const code = q('#pcode').value.trim().toUpperCase();
+    if (code.length !== 4) { q('#pcodemsg').textContent = '4 letters'; return; }
+    try { await api('GET', 'api/party/' + code); } catch { q('#pcodemsg').textContent = 'No party with that code'; return; }
+    close(); partyJoin(code);
+  };
+  q('#pcodego').onclick = go;
+  q('#pcode').onkeydown = e => { if (e.key === 'Enter') go(); };
+  if (q('[data-leave]')) q('[data-leave]').onclick = () => { close(); partyLeave(); };
+  if (q('[data-new]')) q('[data-new]').onclick = () => { close(); partyStart(); };
+  q('[data-x]').onclick = close;
+}
+byId('pParty').onclick = partyDialog;
 
 // the library page: who's watching, to join
 async function partyList() {
   try { PT.list = (await api('GET', 'api/party')).parties || []; } catch { PT.list = []; }
   const b = byId('libParty');
   const others = PT.list.filter(v => v.id !== P.party);
-  b.hidden = !others.length;
-  b.textContent = others.length === 1 ? `👥 Join: ${others[0].item.name}` : `👥 Watch together (${others.length})`;
+  b.hidden = false;
+  b.textContent = others.length === 1 ? `👥 Join: ${others[0].item.name}` : others.length ? `👥 Watch together (${others.length})` : '👥 Watch together';
+  partyLabel();
   if (typeof LIB !== 'undefined') LIB.key = '';
   return PT.list;
 }
 setInterval(() => { if (!document.hidden) partyList(); }, 8000);
 partyList();
-byId('libParty').onclick = async () => {
-  const ps = (await partyList()).filter(v => v.id !== P.party);
-  if (!ps.length) return;
-  if (ps.length === 1) { partyJoin(ps[0].id); return; }
-  open(`<h2>Watch together</h2>` + ps.map(v => `<div class="card lib"><div class="grow"><div class="name">${esc(v.item.name)}</div>
-    <div class="folders">${v.members} watching · ${v.playing ? 'playing' : 'paused'} at ${fmtTime(v.posMs)} · ${esc(v.id)}</div></div>
-    <div class="wbtns"><button class="primary" data-join="${esc(v.id)}">Join</button></div></div>`).join(''));
-  document.querySelectorAll('[data-join]').forEach(b => b.onclick = () => { close(); partyJoin(b.dataset.join); });
-};
+byId('libParty').onclick = partyDialog;

@@ -51,6 +51,7 @@ type partyView struct {
 	Now     int64           `json:"now"`   // the server's clock (ms), to judge the trip
 	Ver     int64           `json:"ver"`
 	Members int             `json:"members"`
+	Joined  bool            `json:"joined,omitempty"` // a start that joined the party already watching it
 }
 
 var parties = struct {
@@ -103,6 +104,8 @@ func (s *Server) prunePartiesLocked(now time.Time) {
 		}
 	}
 }
+
+func itemID(raw json.RawMessage) string { return streamID(raw) } // (both have an "id")
 
 func streamID(raw json.RawMessage) string {
 	var st struct {
@@ -179,6 +182,25 @@ func (s *Server) partyStart(w http.ResponseWriter, r *http.Request) {
 		delete(o.members, q.Client)
 	}
 	s.prunePartiesLocked(now)
+	// the same title is being watched together already: join that one (its stream, its place) --
+	// two people pressing Together on the same film end up together, and this one's own stream stops
+	if id := itemID(q.Item); id != "" {
+		for _, o := range parties.m {
+			if itemID(o.Item) != id {
+				continue
+			}
+			o.members[q.Client] = &partyMember{Seen: now, Waiting: true}
+			o.Ver++
+			v := o.view(now)
+			v.Joined = true
+			parties.Unlock()
+			if sid := streamID(q.Stream); sid != "" && sid != streamID(o.Stream) {
+				s.Streams.Stop(sid)
+			}
+			writeJSON(w, v)
+			return
+		}
+	}
 	for parties.m[p.ID] != nil {
 		p.ID = partyCode()
 	}
