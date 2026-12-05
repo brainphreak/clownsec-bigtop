@@ -93,6 +93,7 @@ func main() {
 	yt := &youtube.Tools{Dir: filepath.Join(dir, "youtube"), FFmpeg: func() string { p, _ := ff.Paths(); return p }}
 	media.Remote = yt
 	app.YouTube = &youtube.Lib{Tools: yt, Store: store, Posters: posters}
+	srv.YouTube = app.YouTube
 	app.LiveTiers = srv.AppTiers
 	app.AppPick = srv.AppPick
 	app.MirrorSound = srv.MirrorSound

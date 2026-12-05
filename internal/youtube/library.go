@@ -12,6 +12,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"os"
 	"regexp"
 	"strings"
 	"time"
@@ -44,7 +45,8 @@ var (
 	re3D   = regexp.MustCompile(`(?i)\b3-?d\b`)
 )
 
-func layout(title string) string {
+// Layout: a video's 3D frame from its title ("" = 2D)
+func Layout(title string) string {
 	switch {
 	case reFSBS.MatchString(title):
 		return "fsbs"
@@ -96,7 +98,7 @@ func (l *Lib) Add(vs []Video) []string {
 		if l.Store.DB.Items[id] != nil {
 			continue
 		}
-		det := library.Info{Title: v.Title, Year: v.Year, Runtime: (v.DurSec + 59) / 60, Is3D: layout(v.Title)}
+		det := library.Info{Title: v.Title, Year: v.Year, Runtime: (v.DurSec + 59) / 60, Is3D: Layout(v.Title)}
 		sum := v.Desc
 		if v.Channel != "" {
 			sum = strings.TrimSpace(v.Channel + "\n\n" + sum)
@@ -105,9 +107,14 @@ func (l *Lib) Add(vs []Video) []string {
 			sum = sum[:1500] + "…"
 		}
 		det.Summary = sum
-		l.Store.DB.Items[id] = &library.Item{ID: id, Lib: library.YouTubeLib, Path: Prefix + v.ID,
+		it := &library.Item{ID: id, Lib: library.YouTubeLib, Path: Prefix + v.ID,
 			Added: now + int64(len(vs)-i), Detected: det, Source: "youtube", TmdbVer: 1 << 20, Rules3D: library.Rules3DVer}
-		posters = append(posters, v)
+		if fn := "yt-" + v.ID + ".jpg"; isFile(l.Posters.Path(fn)) { // made already (a search showed it)
+			it.Poster, it.PosterBy = fn, "youtube"
+		} else {
+			posters = append(posters, v)
+		}
+		l.Store.DB.Items[id] = it
 	}
 	l.Store.Unlock()
 	l.Store.Dirty()
@@ -132,26 +139,12 @@ func (l *Lib) Remove(id string) bool {
 	return ok
 }
 
-// posters: each video's picture, in a poster's shape (2:3) -- the picture across the middle
+// posters: each video's poster, saved for its item
 func (l *Lib) posters(vs []Video) {
 	for _, v := range vs {
-		img, err := getImage("https://i.ytimg.com/vi/" + v.ID + "/maxresdefault.jpg") // not every video has it
-		if err != nil {
-			img, err = getImage(thumb(v.ID))
-		}
+		fn, err := l.Poster(v.ID)
 		if err != nil {
 			log.Printf("youtube %s: picture: %v", v.ID, err)
-			continue
-		}
-		b := img.Bounds()
-		const W, H = 480, 720
-		canvas := image.NewRGBA(image.Rect(0, 0, W, H))
-		draw.Draw(canvas, canvas.Bounds(), &image.Uniform{color.RGBA{18, 18, 22, 255}}, image.Point{}, draw.Src)
-		ph := W * b.Dy() / b.Dx()
-		pic := poster.Scale(subImage(img, b), W, ph)
-		draw.Draw(canvas, image.Rect(0, (H-ph)/2, W, (H-ph)/2+ph), pic, image.Point{}, draw.Src)
-		fn, err := l.Posters.SaveImage("yt-"+v.ID, canvas)
-		if err != nil {
 			continue
 		}
 		l.Store.Lock()
@@ -163,13 +156,31 @@ func (l *Lib) posters(vs []Video) {
 	}
 }
 
-func subImage(img image.Image, r image.Rectangle) image.Image {
-	if s, ok := img.(interface {
-		SubImage(image.Rectangle) image.Image
-	}); ok {
-		return s.SubImage(r)
+// Poster: a video's picture in a poster's shape (2:3, the picture across the middle), saved in the
+// posters folder (made once): its file name there.
+func (l *Lib) Poster(vid string) (string, error) {
+	if !reID.MatchString(vid) {
+		return "", fmt.Errorf("not a video id")
 	}
-	return img
+	name := "yt-" + vid
+	if _, err := os.Stat(l.Posters.Path(name + ".jpg")); err == nil {
+		return name + ".jpg", nil
+	}
+	img, err := getImage("https://i.ytimg.com/vi/" + vid + "/maxresdefault.jpg") // not every video has it
+	if err != nil {
+		img, err = getImage(thumb(vid))
+	}
+	if err != nil {
+		return "", err
+	}
+	b := img.Bounds()
+	const W, H = 480, 720
+	canvas := image.NewRGBA(image.Rect(0, 0, W, H))
+	draw.Draw(canvas, canvas.Bounds(), &image.Uniform{color.RGBA{18, 18, 22, 255}}, image.Point{}, draw.Src)
+	ph := W * b.Dy() / b.Dx()
+	pic := poster.Scale(img, W, ph)
+	draw.Draw(canvas, image.Rect(0, (H-ph)/2, W, (H-ph)/2+ph), pic, image.Point{}, draw.Src)
+	return l.Posters.SaveImage(name, canvas)
 }
 
 func getImage(u string) (image.Image, error) {

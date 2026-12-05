@@ -20,6 +20,7 @@ import (
 	"github.com/brainphreak/clownsec-bigtop/internal/poster"
 	"github.com/brainphreak/clownsec-bigtop/internal/scan"
 	"github.com/brainphreak/clownsec-bigtop/internal/update"
+	"github.com/brainphreak/clownsec-bigtop/internal/youtube"
 )
 
 type Server struct {
@@ -36,6 +37,7 @@ type Server struct {
 	Quit    func()                     // stop Big Top (the setup page's Quit button)
 	Restart func(newPath string) error // start this new build and exit (after an update)
 	App     http.Handler               // the phone apps' and VR player's side, under /app/ (appserver)
+	YouTube *youtube.Lib               // YouTube videos in the library (youtube.go; nil: none)
 	// AppStreamSpeed: the apps' own stream timed on a clip (appserver.StreamSpeed)
 	AppStreamSpeed func(clip string, m *library.Media, tier, eyeH int, need float64) (float64, error)
 }
@@ -68,6 +70,8 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("GET /api/items/{id}/websubs/{n}", s.apiWebSub)
 	m.HandleFunc("GET /api/web/{sid}/alt.pcm", s.apiWebAltPCM)
 	m.HandleFunc("GET /api/mirror/sound.pcm", s.apiMirrorSound) // this computer's FFmpeg only
+	m.HandleFunc("GET /api/youtube/search", s.apiYTSearch)
+	m.HandleFunc("GET /api/youtube/item/{video}", s.apiYTItem)
 	// ---- the setup page ----
 	s.adminRoutes(m)
 	// ---- the phone apps (iPhone, Android) and the VR / XR player ----
@@ -337,6 +341,9 @@ func (s *Server) apiLibraries(w http.ResponseWriter, r *http.Request) {
 		x.Shows = len(shows)
 		out = append(out, x)
 	}
+	if s.YouTube != nil && s.Store.Lib(library.YouTubeLib) == nil { // there to search, before anything's added
+		out = append(out, L{ID: library.YouTubeLib, Name: "YouTube"})
+	}
 	if s.mirrorOK(r) {
 		if n := len(s.mirrorEntries()); n > 0 {
 			out = append(out, L{ID: mirrorLib, Name: "Mirroring", Movies: n})
@@ -371,6 +378,10 @@ func (s *Server) apiLibrary(w http.ResponseWriter, r *http.Request) {
 	}
 	s.Store.RLock()
 	defer s.Store.RUnlock()
+	if id == library.YouTubeLib && s.YouTube != nil {
+		s.ytLibrary(w, r)
+		return
+	}
 	if s.Store.Lib(id) == nil {
 		http.NotFound(w, r)
 		return
@@ -645,6 +656,9 @@ func (s *Server) apiItemPoster(w http.ResponseWriter, r *http.Request) {
 		fn = it.Poster
 	}
 	s.Store.RUnlock()
+	if it == nil && len(r.PathValue("id")) == 11 { // a YouTube search's video
+		fn = s.ytPoster(r.PathValue("id"))
+	}
 	s.sendPoster(w, r, fn)
 }
 
