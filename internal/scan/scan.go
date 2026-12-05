@@ -130,6 +130,9 @@ func (sc *Scanner) scanAll(refresh bool) error {
 	libs := append([]*library.Library(nil), sc.Store.DB.Libraries...)
 	sc.Store.RUnlock()
 	for _, lib := range libs {
+		if lib.ID == library.YouTubeLib { // not files: nothing to scan
+			continue
+		}
 		sc.scanLib(lib, refresh)
 	}
 	sc.buildGroups(libs)

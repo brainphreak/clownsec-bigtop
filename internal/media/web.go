@@ -148,10 +148,7 @@ func WebArgs(j WebJob, dir string) []string {
 		}
 	} else {
 		m := j.Media
-		if start > 0 {
-			a = append(a, "-ss", fmt.Sprintf("%.3f", start))
-		}
-		a = append(a, "-i", j.Path)
+		a = append(a, InputArgs(j.Path, j.StartMs())...)
 		maxW := 1920
 		if j.Frame == "fsbs" {
 			maxW = 2560 // two eyes of 1280
@@ -274,11 +271,8 @@ func (t *Tool) webTranscode3D(ctx context.Context, j WebJob, dir, ff string) err
 	if !j.noReadrate && !j.NoPace {
 		da = append(da, "-readrate", "1.5", "-readrate_initial_burst", "60")
 	}
-	if start > 0 {
-		da = append(da, "-ss", fmt.Sprintf("%.3f", start))
-	}
 	da = append(da, hwDecode...) // the graphics chip decodes (an HEVC film otherwise takes much of the processor)
-	da = append(da, "-i", j.Path)
+	da = append(da, InputArgs(j.Path, j.StartMs())...)
 	if j.DurMs > 0 {
 		da = append(da, "-t", fmt.Sprintf("%.3f", float64(j.DurMs)/1000))
 	}
@@ -304,10 +298,8 @@ func (t *Tool) webTranscode3D(ctx context.Context, j WebJob, dir, ff string) err
 	ea := []string{"-hide_banner", "-nostdin", "-v", "error",
 		"-f", "rawvideo", "-pix_fmt", "rgb24", "-s", fmt.Sprintf("%dx%d", 2*fw, fh),
 		"-framerate", fmt.Sprintf("%d/%d", num, den), "-i", "pipe:0"}
-	if start > 0 {
-		ea = append(ea, "-ss", fmt.Sprintf("%.3f", start))
-	}
-	ea = append(ea, "-i", j.Path, "-map", "0:v", "-vf", strings.Join(vf, ","))
+	ea = append(ea, InputArgs(j.Path, j.StartMs())...)
+	ea = append(ea, "-map", "0:v", "-vf", strings.Join(vf, ","))
 	if a := pickAudio(Job{Media: m, Audio: j.Audio}); a >= 0 {
 		ea = append(ea, "-map", fmt.Sprintf("1:%d", a))
 	}

@@ -26,6 +26,7 @@ import (
 	"github.com/brainphreak/clownsec-bigtop/internal/poster"
 	"github.com/brainphreak/clownsec-bigtop/internal/scan"
 	"github.com/brainphreak/clownsec-bigtop/internal/stream"
+	"github.com/brainphreak/clownsec-bigtop/internal/youtube"
 )
 
 type Server struct {
@@ -45,6 +46,8 @@ type Server struct {
 	AppPick func() (int, int)
 	// MirrorSound: the FFmpeg input for this computer's sound when mirroring (Big Top's own; nil: FFmpeg's)
 	MirrorSound func() []string
+	// YouTube: videos from YouTube in the library (youtube.go)
+	YouTube *youtube.Lib
 
 	clientMu sync.Mutex
 	clients  map[string]*clientPlay // a phone's latest stream (one each)
@@ -130,6 +133,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /live/{file}", s.live)
 	mux.HandleFunc("GET /api/frame/{id}", s.frame)
 	s.libraryRoutes(mux)
+	s.youtubeRoutes(mux)
 	return logged(mux)
 }
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -23,8 +24,32 @@ func TextSub(codec string) bool {
 	return false
 }
 
+// Remote: where videos that aren't files here come from (YouTube: internal/youtube; set by main)
+var Remote interface {
+	Input(path string, startMs int64) []string // FFmpeg's input options from startMs
+	Media(path string) (*library.Media, error)
+}
+
+// InputArgs: FFmpeg's input options for path from startMs -- a file, or a remote video
+func InputArgs(path string, startMs int64) []string {
+	if library.IsRemote(path) && Remote != nil {
+		return Remote.Input(path, startMs)
+	}
+	var a []string
+	if startMs > 0 {
+		a = append(a, "-ss", fmt.Sprintf("%.3f", float64(startMs)/1000))
+	}
+	return append(a, "-i", path)
+}
+
 // Probe reads a file's streams with ffprobe (headers only: quick, even over a network share).
 func (t *Tool) Probe(path string) (*library.Media, error) {
+	if library.IsRemote(path) {
+		if Remote == nil {
+			return nil, errors.New("YouTube isn't set up")
+		}
+		return Remote.Media(path)
+	}
 	_, probe := t.Paths()
 	if probe == "" {
 		return nil, errors.New("ffprobe not found")

@@ -123,6 +123,14 @@ body.viewer .admin { display: none !important; }   /* an inline display:flex wou
 header { position: sticky; top: 0; z-index: 5; }
 .badge.r.bfn { color: var(--warn); }
 .tabs button.mirror { margin-left: auto; }
+.ytres { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; margin-top: 12px; }
+.ytres:empty { display: none; }
+.ytv .thumb { aspect-ratio: 16 / 9; border-radius: 8px; background: var(--panel2) center/cover no-repeat; position: relative; }
+.ytv .thumb span { position: absolute; right: 6px; bottom: 6px; background: #000c; color: #fff; font-size: 12px; padding: 1px 5px; border-radius: 4px; }
+.ytv .t { font-size: 13px; font-weight: 600; margin-top: 6px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ytv .s { font-size: 12px; color: var(--dim); margin: 2px 0 6px; }
+.ytv .wbtns { display: flex; gap: 6px; }
+.ytv .wbtns button { flex: 1; }
 .wbtns { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .screens { display: grid; gap: 10px; }
 /* the player */
@@ -174,6 +182,12 @@ header { position: sticky; top: 0; z-index: 5; }
 
   <div class="tabs" id="tabs" style="margin-top:16px"></div>
   <div id="browseArea">
+  <div class="card" id="ytbox" hidden style="margin-bottom:14px">
+    <div class="row"><input id="ytq" type="search" placeholder="Search YouTube, or paste a link (a video, a playlist, a channel)" autocomplete="off">
+      <button class="primary" id="ytgo" style="flex:none">Search</button></div>
+    <div class="hint" id="ytmsg" style="margin-top:6px">Videos you add play here, in the apps and on the 3DS: in 2D, in 3D, or made 3D.</div>
+    <div class="ytres" id="ytres"></div>
+  </div>
   <div class="filters" id="filters">
     <input id="search" type="search" placeholder="Search titles, genres, years…" autocomplete="off">
     <div class="chips scrollrow" id="fkind"></div>

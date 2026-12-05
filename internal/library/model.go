@@ -208,6 +208,13 @@ func Stereo3D(v string) bool {
 // IsMoflex: a moflex carries its own 3D layout; other formats need half/full SBS said.
 func IsMoflex(path string) bool { return strings.EqualFold(filepath.Ext(path), ".moflex") }
 
+// YouTubeLib: the library YouTube videos are added to (internal/youtube); its items' paths are
+// "yt:" + the video's id -- not files: nothing scans them, FFmpeg reads them through Big Top.
+const YouTubeLib = "youtube"
+
+// IsRemote: an item that isn't a file on this computer (a YouTube video)
+func IsRemote(path string) bool { return strings.HasPrefix(path, "yt:") }
+
 // Info is the item's metadata as shown: detected, with the user's edits on top.
 func (it *Item) Info() Info { return over(it.Detected, it.Edit) }
 

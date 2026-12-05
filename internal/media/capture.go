@@ -87,10 +87,7 @@ func srcIn(j Job, base int, video, sound bool, audio int) (args []string, v, a s
 		}
 		return
 	}
-	if j.StartMs > 0 {
-		args = append(args, "-ss", fmt.Sprintf("%.3f", float64(j.StartMs)/1000))
-	}
-	args = append(args, "-i", j.Path)
+	args = append(args, InputArgs(j.Path, j.StartMs)...)
 	v = fmt.Sprintf("%d:%d", base, j.Media.Video)
 	if sound && audio >= 0 {
 		a = fmt.Sprintf("%d:%d", base, audio)

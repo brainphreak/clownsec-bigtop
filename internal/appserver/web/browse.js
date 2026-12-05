@@ -75,14 +75,16 @@ async function loadState() {
 
 async function installDepth() { await api('POST', 'api/depth/install', {}); poll(); }
 
-const MIRROR = 'mirror';
+const MIRROR = 'mirror', YT = 'youtube';
 function renderTabs() {
-  const libs = state.libraries;
+  const libs = state.libraries.slice();
+  if (!libs.some(l => l.id === YT)) libs.push({ id: YT, name: 'YouTube', videos: 0 }); // there once a video is added
   if (curLib !== MIRROR && !libs.some(l => l.id === curLib)) curLib = libs.length ? libs[0].id : null;
-  const icon = l => libType(l.type)[1] + ' ';
+  const icon = l => (l.id === YT ? '▶️' : libType(l.type)[1]) + ' ';
   $('#tabs').innerHTML = libs.map(l => `<button data-lib="${l.id}" class="${l.id === curLib ? 'on' : ''}">${icon(l)}${esc(l.name)}
       <span class="hint" style="color:inherit;opacity:.7">${l.videos}</span></button>`).join('') +
     `<button data-lib="${MIRROR}" class="mirror ${curLib === MIRROR ? 'on' : ''}">🖥 Mirror this computer</button>`;
+  $('#ytbox').hidden = curLib !== YT;
   $('#tabs').querySelectorAll('button').forEach(b => b.onclick = () => {
     curLib = b.dataset.lib; localStorage.setItem('d3.lib', curLib); renderTabs(); loadLib();
   });
@@ -105,6 +107,7 @@ function renderScreens() {
 
 async function loadLib() {
   if (!curLib || curLib === MIRROR) { $('#grid').innerHTML = ''; return; }
+  if (curLib === YT && !state.libraries.some(l => l.id === YT)) { libData = { items: [], shows: [], groups: {} }; renderGrid(); return; }
   libData = await api('GET', `api/libraries/${curLib}/items?client=${encodeURIComponent(webClient)}`);
   renderGrid();
 }
@@ -300,19 +303,65 @@ function itemDetail(id) {
         <div class="meta">${meta.map(m => `<span>${esc(m)}</span>`).join('')}</div>
         <div class="tags">${tagsOf(it)}</div>
         ${i.summary ? `<p class="sum">${esc(i.summary)}</p>` : ''}
-        <div class="path">${esc(it.path)}</div>
+        ${it.path.startsWith('yt:') ? `<div class="path"><a href="https://www.youtube.com/watch?v=${esc(it.path.slice(3))}" target="_blank" rel="noopener">On YouTube</a></div>`
+          : `<div class="path">${esc(it.path)}</div>`}
       </div>
     </div>
     ${!it.extra && it.group ? extrasList(it.group) : ''}
     <div class="actions"><button id="dclose" style="margin-right:auto">Close</button><button id="dedit">Edit info</button>
-      <button id="dseen">${it.watched ? 'Mark unwatched' : 'Mark watched'}</button></div>
+      <button id="dseen">${it.watched ? 'Mark unwatched' : 'Mark watched'}</button>
+      ${it.path.startsWith('yt:') ? '<button id="dyt">Remove</button>' : ''}</div>
     <div class="actions" id="dwatch"></div>`);
   $('#dclose').onclick = close;
   $('#dedit').onclick = () => itemDialog(id);
   extrasWire();
   $('#dseen').onclick = async () => { await setWatched(id, !it.watched); itemDetail(id); };
+  if ($('#dyt')) $('#dyt').onclick = async () => { await api('DELETE', `api/youtube/items/${id}`); close(); refresh(); };
   watchButtons(it, $('#dwatch'));
 }
+
+// ---------- YouTube ----------
+let ytFound = [];
+const fmtViews = n => n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + 'M views' : n >= 1e3 ? Math.round(n / 1e3) + 'K views' : n ? n + ' views' : '';
+async function ytSearch() {
+  const q = $('#ytq').value.trim(); if (!q) return;
+  $('#ytgo').disabled = true;
+  $('#ytmsg').textContent = 'Searching…';
+  const slow = setTimeout(() => $('#ytmsg').textContent = 'Searching… (the first time, Big Top downloads yt-dlp first: a minute or so)', 4000);
+  try {
+    ytFound = (await api('GET', 'api/youtube/search?q=' + encodeURIComponent(q))).videos;
+    const link = /youtu\.?be/.test(q);
+    $('#ytmsg').innerHTML = !ytFound.length ? 'Nothing found.' : link && ytFound.length > 1
+      ? `${ytFound.length} videos. <button id="ytall">+ Add them all</button>` : '';
+    if ($('#ytall')) $('#ytall').onclick = () => ytAdd(ytFound);
+    ytRender();
+  } catch (e) { $('#ytmsg').innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+  finally { clearTimeout(slow); $('#ytgo').disabled = false; }
+}
+function ytRender() {
+  $('#ytres').innerHTML = ytFound.map((v, i) => `<div class="ytv">
+      <div class="thumb" style="background-image:url('${esc(v.thumb)}')">${v.live ? '<span>LIVE</span>' : v.dur ? `<span>${fmtTime(v.dur * 1000)}</span>` : ''}</div>
+      <div class="t" title="${esc(v.title)}">${esc(v.title)}</div>
+      <div class="s">${esc([v.channel, fmtViews(v.views)].filter(Boolean).join(' · '))}</div>
+      <div class="wbtns"><button class="primary" data-yw="${i}">▶ Watch</button>
+        <button data-ya="${i}" ${v.item ? 'disabled' : ''}>${v.item ? '✓ Added' : '+ Add'}</button></div></div>`).join('');
+  $('#ytres').querySelectorAll('[data-ya]').forEach(b => b.onclick = () => ytAdd([ytFound[+b.dataset.ya]]));
+  $('#ytres').querySelectorAll('[data-yw]').forEach(b => b.onclick = async () => {
+    const ids = await ytAdd([ytFound[+b.dataset.yw]]);
+    if (ids) itemDetail(ids[0]);
+  });
+}
+async function ytAdd(vs) {
+  try {
+    const r = await api('POST', 'api/youtube/add', { videos: vs });
+    vs.forEach((v, i) => v.item = r.items[i]);
+    await refresh();
+    ytRender();
+    return r.items;
+  } catch (e) { $('#ytmsg').innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+}
+$('#ytgo').onclick = ytSearch;
+$('#ytq').onkeydown = e => { if (e.key === 'Enter') ytSearch(); };
 
 function extrasList(gid) {
   const g = (libData.groups || {})[gid]; if (!g || !g.extras.length) return '';

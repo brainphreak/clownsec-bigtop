@@ -284,7 +284,7 @@ func (j *Jobs) convert(ctx context.Context, x *Job) error {
 	part := out + ".part.mp4"
 	defer os.Remove(part)
 
-	da := []string{"-hide_banner", "-nostdin", "-v", "error", "-i", src.Path}
+	da := append([]string{"-hide_banner", "-nostdin", "-v", "error"}, media.InputArgs(src.Path, 0)...)
 	chain := fmt.Sprintf("fps=%d/%d,scale=%d:%d:flags=bicubic,setsar=1", num, den, W, H)
 	if md.Interl {
 		chain = "yadif," + chain

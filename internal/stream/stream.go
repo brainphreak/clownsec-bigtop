@@ -414,6 +414,11 @@ func (s *Session) plan(src Source, opt Options) error {
 		if float64(num)/float64(den) > 60.5 {
 			den *= 2
 		}
+		// made 3D live: 25-30 pictures a second (the depth model's pace was measured at that; a 60
+		// fps video -- many on YouTube -- would need twice the work and fall behind)
+		if opt.Depth && float64(num)/float64(den) > 30.5 {
+			den *= 2
+		}
 		s.DurMs = md.DurMs
 	}
 	w, h := size(sw, sh, sar, opt.Height)
@@ -486,11 +491,7 @@ func input(src Source, opt Options) []string {
 	if src.Moflex != nil { // from its start already
 		return []string{"-f", "moflex", "-i", src.Moflex.In}
 	}
-	a := []string{}
-	if opt.StartMs > 0 {
-		a = append(a, "-ss", fmt.Sprintf("%.3f", float64(opt.StartMs)/1000))
-	}
-	return append(a, "-i", src.Path)
+	return media.InputArgs(src.Path, opt.StartMs)
 }
 
 func audioIndex(src Source, opt Options) int {

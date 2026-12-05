@@ -33,6 +33,7 @@ import (
 	"github.com/brainphreak/clownsec-bigtop/internal/server"
 	"github.com/brainphreak/clownsec-bigtop/internal/stream"
 	"github.com/brainphreak/clownsec-bigtop/internal/update"
+	"github.com/brainphreak/clownsec-bigtop/internal/youtube"
 )
 
 var version = "dev" // set at build time: -ldflags "-X main.version=..."
@@ -88,6 +89,10 @@ func main() {
 	app := &appserver.Server{Cfg: appserver.LoadConfig(dir, snap.Depth3DWebTier()), Media: ff, Pk: d3.Pk, Engine: d3,
 		Streams: streams, Store: store, Scanner: sc, Posters: posters}
 	app.Jobs = stream.NewJobs(streams, dir, app.Resolve)
+	// YouTube videos in the library (yt-dlp downloaded the first time they're wanted)
+	yt := &youtube.Tools{Dir: filepath.Join(dir, "youtube"), FFmpeg: func() string { p, _ := ff.Paths(); return p }}
+	media.Remote = yt
+	app.YouTube = &youtube.Lib{Tools: yt, Store: store, Posters: posters}
 	app.LiveTiers = srv.AppTiers
 	app.AppPick = srv.AppPick
 	app.MirrorSound = srv.MirrorSound
