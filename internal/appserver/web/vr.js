@@ -5,19 +5,28 @@
 // it is real 3D, as in a headset's own player. player.js (loaded first) has the renderer and the
 // player; this draws its picture in VR.
 //
-// Controllers: point + trigger on the panel to use it; trigger elsewhere shows / hides it.
-// Grip or A/X: play / pause. B/Y: panel. Thumbstick press: recenter. Right stick: seek (left/right),
-// nearer / farther (up/down). Left stick: size (up/down), 3D strength (left/right).
+// Controllers (Quest, Pico): point + trigger on the panel to use it; trigger elsewhere shows /
+// hides it. A/X: play / pause. B/Y: back (closes a menu on the panel, else shows / hides the panel).
+// Grip (hold): grab the screen -- it follows the controller round, up / down, and pushing or pulling
+// it sends it farther / nearer. Thumbstick press: recenter. Right stick: seek (left/right), nearer /
+// farther (up/down). Left stick: size (up/down), 3D strength (left/right).
+//
+// Background (panel > Background): dark room, a few drawn surroundings (a 360° picture made on a
+// canvas, no downloads), or passthrough -- the headset's cameras, your own room -- where the
+// browser offers it (an 'immersive-ar' session: switching to or from it restarts the session).
 //
 // ?vrsim=1 draws the same scene for two eyes side by side in the page (no headset: testing); the
 // mouse is the pointer. ?vrsim=auto also enters it as the player opens; &aim=u,v points at the
-// panel's u,v (0..1) for a screenshot.
+// panel's u,v (0..1) for a screenshot; &menu=src|bg opens a panel menu, &bg=space etc. a background.
 
 const SIM = new URLSearchParams(location.search).get('vrsim');
 const xr = {
-  session: null, ref: null, floor: false,
+  session: null, ref: null, floor: false, mode: 'vr', arOK: false, restarting: false,
   dist: ls.get('xr.dist', 3), size: ls.get('xr.size', 4), curved: ls.get('xr.curved', false),
   stage: null, recenter: true,
+  syaw: 0, sy: 0,              // the screen moved by a grab: turned round the viewer, raised / lowered
+  grab: null,                  // the grip held: {src, d0, p0, syaw0, sy0, dist0}
+  bg: ls.get('xr.bg', 'dark'), menu: null,
   ui: true, uiAt: 0, hits: new Map(), btnPrev: new Map(), lastSeek: 0,
 };
 
@@ -72,12 +81,13 @@ const VS2 = `attribute vec3 p3; attribute vec2 t2; uniform mat4 mvp; varying vec
 void main() { uv = t2; gl_Position = mvp * vec4(p3, 1.0); }`;
 const FS2 = `precision mediump float;
 varying vec2 uv;
-uniform int mode;      // 0 texture, 1 colour, 2 floor, 3 dot
+uniform int mode;      // 0 texture, 1 colour, 2 floor, 3 dot, 4 texture x colour (surroundings)
 uniform sampler2D tex;
 uniform vec4 color;
 uniform float glow;    // floor: the glow's size, in uv
 void main() {
   if (mode == 0) { gl_FragColor = texture2D(tex, uv); return; }
+  if (mode == 4) { gl_FragColor = texture2D(tex, uv) * color; return; }
   if (mode == 1) { gl_FragColor = color; return; }
   vec2 d = uv - 0.5;
   if (mode == 2) {
@@ -111,12 +121,145 @@ if (gl) {
   const N = 64, sm = [];
   for (let i = 0; i <= N; i++) { const x = -1 + 2 * i / N; sm.push(x, -1, x, 1); }
   R.screen = buf(sm); R.screenN = sm.length / 2;
-  R.panelTex = gl.createTexture();
-  gl.bindTexture(gl.TEXTURE_2D, R.panelTex);
+  R.panelTex = newTex();
+  // the surroundings: a sphere seen from inside, an equirectangular picture on it (u 0.5 straight
+  // ahead, where the screen is: the seam is behind you)
+  const LA = 24, LO = 48, sv = [], si = [];
+  for (let i = 0; i <= LA; i++) {
+    const th = Math.PI * i / LA;
+    for (let j = 0; j <= LO; j++) {
+      const ph = 2 * Math.PI * j / LO;
+      sv.push(Math.sin(th) * Math.sin(ph), Math.cos(th), Math.sin(th) * Math.cos(ph), j / LO, i / LA);
+    }
+  }
+  for (let i = 0; i < LA; i++) for (let j = 0; j < LO; j++) {
+    const a = i * (LO + 1) + j, b = a + LO + 1;
+    si.push(a, b, a + 1, a + 1, b, b + 1);
+  }
+  R.sph = buf(sv);
+  R.sphIdx = gl.createBuffer();
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, R.sphIdx);
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(si), gl.STATIC_DRAW);
+  R.sphN = si.length;
+}
+function newTex() {
+  const t = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, t);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  return t;
+}
+
+// ---------------------------------------------------------------- backgrounds
+// drawn once on a 2048x1024 canvas when first chosen (x 1024 = straight ahead, y 512 = the horizon)
+const BGS = [
+  { id: 'dark', label: 'Dark' },
+  { id: 'cinema', label: 'Cinema', dim: 0.85, floor: true },
+  { id: 'space', label: 'Space', dim: 1 },
+  { id: 'sunset', label: 'Sunset', dim: 0.6 },
+  { id: 'pass', label: 'Passthrough' },
+];
+const bgOf = id => BGS.find(b => b.id === id) || BGS[0];
+const envTex = {};
+function rnd(seed) { return () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }; }
+function vgrad(c, stops) {
+  const g = c.createLinearGradient(0, 0, 0, 1024);
+  for (const [at, col] of stops) g.addColorStop(at, col);
+  c.fillStyle = g; c.fillRect(0, 0, 2048, 1024);
+}
+function glowAt(c, x, y, r, col) {
+  const g = c.createRadialGradient(x, y, 0, x, y, r);
+  g.addColorStop(0, col); g.addColorStop(1, 'rgba(0,0,0,0)');
+  c.fillStyle = g; c.fillRect(x - r, y - r, 2 * r, 2 * r);
+}
+const DRAW = {
+  cinema(c) {
+    vgrad(c, [[0, '#030203'], [0.3, '#0c0405'], [0.42, '#240709'], [0.5, '#2b0a0d'], [0.53, '#0d0506'], [1, '#050303']]);
+    for (let x = 0; x < 2048; x += 4) { // curtain folds round the walls
+      const s = 0.5 + 0.5 * Math.sin(x / 11) * Math.sin(x / 37 + 1);
+      c.fillStyle = `rgba(${90 + 60 * s | 0},${12 + 10 * s | 0},${16 + 10 * s | 0},0.55)`;
+      c.fillRect(x, 330, 4, 210);
+    }
+    glowAt(c, 1024, 450, 330, 'rgba(0,0,0,0.85)'); // no curtain glare round the screen
+    const r = rnd(7);
+    for (let x = 32; x < 2048; x += 128) glowAt(c, x + r() * 20, 180, 14, 'rgba(255,190,120,0.35)'); // ceiling lights
+    for (let y = 600; y < 1000; y += 46) { c.fillStyle = 'rgba(0,0,0,0.5)'; c.fillRect(0, y, 2048, 20); } // seat rows
+    for (let x = 0; x < 2048; x += 64) glowAt(c, x, 560, 6, 'rgba(255,170,80,0.7)'); // aisle lights
+  },
+  space(c) {
+    c.fillStyle = '#000'; c.fillRect(0, 0, 2048, 1024);
+    glowAt(c, 600, 380, 420, 'rgba(80,30,120,0.28)');
+    glowAt(c, 1500, 620, 380, 'rgba(20,60,130,0.25)');
+    glowAt(c, 300, 760, 260, 'rgba(130,40,70,0.18)');
+    const r = rnd(42);
+    for (let i = 0; i < 3500; i++) {
+      const y = 1024 * Math.acos(1 - 2 * r()) / Math.PI; // even over the sphere, not crowded at the poles
+      const s = r() < 0.03 ? 1.8 : 0.5 + r() * 0.9;
+      c.fillStyle = `rgba(255,${235 + r() * 20 | 0},${215 + r() * 40 | 0},${0.35 + r() * 0.65})`;
+      c.fillRect(r() * 2048, y, s, s * (1 + Math.abs(y - 512) / 512)); // equirectangular: taller near the poles
+    }
+    glowAt(c, 1700, 930, 190, 'rgba(60,120,220,0.35)'); // a planet's glow below
+  },
+  sunset(c) {
+    vgrad(c, [[0, '#070a20'], [0.25, '#1b1b45'], [0.4, '#4a2c5e'], [0.46, '#b3503e'], [0.495, '#f0a04a'], [0.5, '#2a1a26'], [0.6, '#120c18'], [1, '#050408']]);
+    glowAt(c, 680, 500, 200, 'rgba(255,190,90,0.6)');
+    glowAt(c, 680, 500, 40, 'rgba(255,235,180,0.95)');
+    const r = rnd(3);
+    c.fillStyle = '#0d0912'; c.beginPath(); c.moveTo(0, 512); // hills on the horizon
+    for (let x = 0, h = 20; x <= 2048; x += 16) { h = clampN(h + (r() - 0.5) * 14, 4, 48); c.lineTo(x, 512 - h); }
+    c.lineTo(2048, 512); c.closePath(); c.fill();
+    const g = c.createLinearGradient(0, 512, 0, 760); // the sun on the water
+    g.addColorStop(0, 'rgba(255,170,80,0.55)'); g.addColorStop(1, 'rgba(255,170,80,0)');
+    c.fillStyle = g;
+    for (let y = 514; y < 760; y += 6) { const w = 30 + (y - 512) * 0.35 * r(); c.fillRect(680 - w / 2, y, w, 3); }
+  },
+};
+function bgTexture(id) {
+  if (envTex[id] !== undefined) return envTex[id];
+  if (!DRAW[id]) return (envTex[id] = null);
+  const cv2 = document.createElement('canvas');
+  cv2.width = 2048; cv2.height = 1024;
+  DRAW[id](cv2.getContext('2d'));
+  const t = newTex();
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cv2);
+  return (envTex[id] = t);
+}
+function drawSurroundings(pv) {
+  const b = bgOf(xr.bg), t = xr.mode === 'vr' && bgTexture(b.id);
+  if (!t) return;
+  gl.depthMask(false);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.uniform1i(R.tex, 0);
+  roomBuf(R.sph);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, R.sphIdx);
+  gl.uniformMatrix4fv(R.mvp, false, mul(pv, M.of(xr.stage, M.S(50, 50, 50))));
+  gl.uniform1i(R.mode, 4);
+  const k = b.dim * (vid.paused ? 1 : 0.8);
+  gl.uniform4fv(R.color, [k, k, k, 1]);
+  gl.drawElements(gl.TRIANGLES, R.sphN, gl.UNSIGNED_SHORT, 0);
+  gl.depthMask(true);
+}
+
+// choose a background; to or from passthrough the session starts again in the other mode
+async function setBg(id) {
+  if (id === 'pass' && !xr.arOK) return;
+  xr.bg = id; ls.set('xr.bg', id);
+  const want = id === 'pass' ? 'ar' : 'vr';
+  if (!xr.session || xr.session.sim || want === xr.mode) return;
+  xr.restarting = true;
+  try { await xr.session.end(); } catch { }
+  xr.session = null;
+  try { await enterVR(); }
+  catch (e) {
+    // (the browser may want a fresh button press for a new session)
+    if (want === 'ar') { xr.bg = 'dark'; ls.set('xr.bg', 'dark'); }
+    msg('VR: press Enter VR again (' + e.message + ')');
+    xr.restarting = false;
+    requestAnimationFrame(loop);
+  } finally { xr.restarting = false; }
 }
 
 function useRoom(vp) {
@@ -145,18 +288,58 @@ function drawQuad(model, mode, color) {
 
 // ---------------------------------------------------------------- the control panel
 // drawn on a canvas (text, buttons) and shown as a texture; buttons in canvas pixels
-const PW = 1280, PH = 400;
+const PW = 1280, PH = 512;
 const panelCv = document.createElement('canvas');
 panelCv.width = PW; panelCv.height = PH;
 const pctx = panelCv.getContext('2d');
-const PANEL = { hw: 0.4, hh: 0.125, y: -0.56, z: -0.72, tilt: -0.7 };
+const PANEL = { hw: 0.4, hh: 0.4 * PH / PW, y: -0.53, z: -0.72, tilt: -0.7 };
 const BAR = { x: 40, y: 96, w: PW - 80, h: 26 };
 
 function clampN(v, a, b) { return Math.min(b, Math.max(a, v)); }
 function setConv(v) { P.conv = clampN(v, 0, 1); byId('pConv').value = P.conv; ls.set('conv', P.conv); sendLook(); }
 function saveScreen() { ls.set('xr.dist', xr.dist); ls.set('xr.size', xr.size); ls.set('xr.curved', xr.curved); }
 
-const BTNS = (() => {
+// the video's type, as the page's Source menu (its change handler restarts the stream as needed)
+const SRCS = [['conv', '2D → 3D'], ['2d', '2D'], ['fsbs', 'Full SBS'], ['hsbs', 'Half SBS'], ['fou', 'Full OU'], ['hou', 'Half OU']];
+function setSrc(v) {
+  const el = byId('pSrc');
+  if (el.value === v) return;
+  el.value = v;
+  el.onchange({ target: el });
+}
+const srcLabel = () => (SRCS.find(s => s[0] === P.src) || ['', P.src])[1];
+
+function layout(rows) {
+  const b = [];
+  rows.forEach((items, r) => {
+    const gap = 12, w = (PW - 80 - gap * (items.length - 1)) / items.length;
+    items.forEach((it, i) => b.push({ ...it, x: 40 + i * (w + gap), y: 150 + r * 120, w, h: 100 }));
+  });
+  return b;
+}
+const back = { id: 'back', label: '‹  Back', act: () => { xr.menu = null; } };
+const MENUS = {
+  src: () => layout([
+    ...[SRCS.slice(0, 3), SRCS.slice(3)].map(row => row.map(([v, l]) => ({ id: 'src-' + v, label: l, sel: () => P.src === v, act: () => { setSrc(v); xr.menu = null; } }))),
+    [back],
+  ]),
+  bg: () => layout([
+    ...[BGS.slice(0, 3), BGS.slice(3)].map(row => row.map(b => ({
+      id: 'bg-' + b.id, sel: () => xr.bg === b.id, off: b.id === 'pass' && !xr.arOK,
+      label: b.id === 'pass' && !xr.arOK ? 'Passthrough (not here)' : b.label,
+      act: () => { setBg(b.id); xr.menu = null; },
+    }))),
+    [back],
+  ]),
+  main: () => MAIN,
+};
+let btnCache = {};
+function btns() {
+  const k = (xr.menu || 'main') + xr.arOK;
+  return btnCache[k] || (btnCache[k] = MENUS[xr.menu || 'main']());
+}
+
+const MAIN = (() => {
   const b = [], row = (y, items) => {
     const gap = 12, w = (PW - 80 - gap * (items.length - 1)) / items.length;
     items.forEach((it, i) => b.push({ ...it, x: 40 + i * (w + gap), y, w, h: 100 }));
@@ -179,13 +362,18 @@ const BTNS = (() => {
     { id: 'center', label: 'Recenter', act: () => { xr.recenter = true; } },
     { id: 'exit', label: 'Exit VR', act: () => endVR() },
   ]);
+  row(390, [
+    { id: 'm-src', label: () => 'Video:  ' + srcLabel() + '  ▾', act: () => { xr.menu = 'src'; } },
+    { id: 'm-bg', label: () => 'Background:  ' + bgOf(xr.bg).label + '  ▾', act: () => { xr.menu = 'bg'; } },
+  ]);
   return b;
 })();
 
 let panelKey = '';
 function drawPanel(hover) {
   const t = Math.floor(nowMs() / 1000);
-  const key = [t, vid.paused, P.strength, P.conv, xr.size.toFixed(2), xr.dist, xr.curved, hover && hover.id, hover && hover.bar && Math.round(hover.u * 200)].join('|');
+  const key = [t, vid.paused, P.strength, P.conv, xr.size.toFixed(2), xr.dist, xr.curved, P.src, xr.bg, xr.menu, xr.arOK,
+    hover && hover.id, hover && hover.bar && Math.round(hover.u * 200)].join('|');
   if (key === panelKey) return;
   panelKey = key;
   const c = pctx;
@@ -213,11 +401,11 @@ function drawPanel(hover) {
     c.fillText(fmt(hover.u * P.durMs), clampN(hx, 80, PW - 80), BAR.y - 24 < 70 ? BAR.y + BAR.h + 20 : BAR.y - 24);
     c.textAlign = 'left';
   }
-  for (const b of BTNS) {
-    const on = hover && hover.id === b.id;
-    c.fillStyle = on ? '#e63946' : '#2c2c35';
+  for (const b of btns()) {
+    const on = hover && hover.id === b.id && !b.off;
+    c.fillStyle = on ? '#e63946' : b.sel && b.sel() ? '#4b4b8f' : '#2c2c35';
     rrect(c, b.x, b.y, b.w, b.h, 18); c.fill();
-    c.fillStyle = '#fff';
+    c.fillStyle = b.off ? '#777' : '#fff';
     c.font = '600 30px system-ui, sans-serif';
     c.textAlign = 'center';
     c.fillText(typeof b.label === 'function' ? b.label() : b.label, b.x + b.w / 2, b.y + b.h / 2 + 1);
@@ -239,13 +427,15 @@ function panelAt(u, v) {
   const px = u * PW, py = v * PH;
   if (py >= BAR.y - 22 && py <= BAR.y + BAR.h + 22 && px >= BAR.x - 10 && px <= BAR.x + BAR.w + 10)
     return { bar: true, u: clampN((px - BAR.x) / BAR.w, 0, 1) };
-  for (const b of BTNS) if (px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h) return { id: b.id, btn: b };
+  for (const b of btns()) if (!b.off && px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h) return { id: b.id, btn: b };
   return { panel: true };
 }
 
 // ---------------------------------------------------------------- the scene
 const panelBase = () => M.of(xr.stage, M.T(0, PANEL.y, PANEL.z), M.RX(PANEL.tilt));
 const panelModel = () => mul(panelBase(), M.S(PANEL.hw, PANEL.hh, 1));
+// the screen's frame: the viewer's, turned and raised as a grab left it (the panel stays by you)
+const screenBase = () => M.of(xr.stage, M.RY(xr.syaw), M.T(0, xr.sy, 0));
 
 // recenter: the screen straight ahead of where the head looks now (turning only, never tilting)
 function doRecenter(head) {
@@ -253,6 +443,7 @@ function doRecenter(head) {
   const yaw = Math.atan2(-fx, -fz);
   xr.stage = mul(M.T(head[12], head[13], head[14]), M.RY(yaw));
   xr.headY = head[13];
+  xr.syaw = 0; xr.sy = 0;
   xr.recenter = false;
 }
 
@@ -285,7 +476,7 @@ function select(key) {
   const h = xr.hits.get(key);
   const hit = h && h.hit;
   xr.uiAt = performance.now();
-  if (!hit) { xr.ui = !xr.ui; return; }
+  if (!hit) { xr.ui = !xr.ui; xr.menu = null; return; }
   if (hit.bar) seekTo(hit.u * P.durMs);
   else if (hit.btn) hit.btn.act();
   panelKey = '';
@@ -294,7 +485,8 @@ function select(key) {
 // views: [{proj, view (world -> eye), eye: 'left'|'right'|'none', vp: [x, y, w, h]}]
 function renderScene(fb, views) {
   gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
-  gl.clearColor(0, 0, 0, 1);
+  // passthrough: clear to see-through, the headset puts the room behind
+  if (xr.mode === 'ar') gl.clearColor(0, 0, 0, 0); else gl.clearColor(0, 0, 0, 1);
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   upload();
   if (!xr.stage) return;
@@ -302,7 +494,7 @@ function renderScene(fb, views) {
   // the panel goes away while it plays and nobody points at it
   let hover = null;
   for (const h of xr.hits.values()) if (h.hit) hover = h.hit;
-  if (xr.ui && !vid.paused && !hover && now - xr.uiAt > 6000) xr.ui = false;
+  if (xr.ui && !vid.paused && !hover && !xr.grab && now - xr.uiAt > 6000) { xr.ui = false; xr.menu = null; }
   if (xr.ui) drawPanel(hover);
   gl.enable(gl.DEPTH_TEST);
   const si = haveFrame ? srcInfo() : null;
@@ -311,11 +503,14 @@ function renderScene(fb, views) {
   for (const v of views) {
     gl.viewport(v.vp[0], v.vp[1], v.vp[2], v.vp[3]);
     const pv = mul(v.proj, v.view);
-    // floor, lit by the screen
     useRoom(pv);
-    gl.uniform1f(R.glow, (hw * 1.4) / 24);
-    drawQuad(M.of(xr.stage, M.T(0, floorY, -xr.dist * 0.75), M.RX(-Math.PI / 2), M.S(12, 12, 1)), 2,
-      haveFrame ? [0.16, 0.16, 0.19, 1] : [0.03, 0.03, 0.035, 1]);
+    drawSurroundings(pv);
+    // floor, lit by the screen (the dark room and the cinema)
+    if (xr.mode === 'vr' && (xr.bg === 'dark' || bgOf(xr.bg).floor)) {
+      gl.uniform1f(R.glow, (hw * 1.4) / 24);
+      drawQuad(M.of(xr.stage, M.RY(xr.syaw), M.T(0, floorY, -xr.dist * 0.75), M.RX(-Math.PI / 2), M.S(12, 12, 1)), 2,
+        haveFrame ? [0.16, 0.16, 0.19, 1] : [0.03, 0.03, 0.035, 1]);
+    }
     roomDone();
     // the screen: player.js's 3D, this eye's half
     if (si) {
@@ -323,7 +518,7 @@ function renderScene(fb, views) {
       gl.bindBuffer(gl.ARRAY_BUFFER, R.screen);
       gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
       gl.uniform4f(U.shape, hw, hh, xr.dist, xr.curved ? 1 : 0);
-      gl.uniformMatrix4fv(U.mvp, false, mul(pv, xr.stage));
+      gl.uniformMatrix4fv(U.mvp, false, mul(pv, screenBase()));
       gl.uniform1i(U.outEye, !si.stereo || P.view === '2d' ? 0 : v.eye === 'right' ? 2 : 1);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, R.screenN);
       gl.uniform4f(U.shape, 0, 0, 0, 0);
@@ -363,7 +558,7 @@ function pollPads(srcs) {
     const down = i => gp.buttons[i] && gp.buttons[i].pressed && !prev[i];
     if (down(3)) xr.recenter = true;                          // thumbstick press
     if (down(4)) { togglePlay(); xr.uiAt = now; }              // A / X
-    if (down(5)) { xr.ui = !xr.ui; xr.uiAt = now; }            // B / Y
+    if (down(5)) { back_(); xr.uiAt = now; }                   // B / Y
     xr.btnPrev.set(src, gp.buttons.map(b => b.pressed));
     if (gp.axes.length < 4) continue;
     const x = gp.axes[2], y = gp.axes[3];
@@ -375,6 +570,44 @@ function pollPads(srcs) {
       if (Math.abs(x) > 0.3) setStrength(clampN(P.strength + x * 0.03, 0, 8));
     }
   }
+}
+
+// B / Y: back -- out of a panel menu, else the panel shown / hidden
+function back_() {
+  if (xr.menu) xr.menu = null;
+  else xr.ui = !xr.ui;
+  panelKey = '';
+}
+
+// the grip held: the screen follows the controller. Its pointing turns the screen round you and
+// raises / lowers it; pushing the controller away or pulling it in sends the screen farther / nearer
+// (amplified: a hand's reach moves it metres).
+function grabPads(srcs, rays) {
+  const g = xr.grab;
+  if (g && !(g.src.gamepad && g.src.gamepad.buttons[1] && g.src.gamepad.buttons[1].pressed)) { xr.grab = null; saveScreen(); }
+  if (!xr.grab) {
+    for (const src of srcs) {
+      const b = src.gamepad && src.gamepad.buttons[1];
+      const r = rays.find(r => r.key === src);
+      if (b && b.pressed && !(xr.gripPrev && xr.gripPrev.get(src)) && r) {
+        xr.grab = { src, d0: [-r.m[8], -r.m[9], -r.m[10]], p0: [r.m[12], r.m[13], r.m[14]], syaw0: xr.syaw, sy0: xr.sy, dist0: xr.dist };
+        xr.uiAt = performance.now();
+      }
+    }
+  }
+  xr.gripPrev = new Map(srcs.map(s => [s, !!(s.gamepad && s.gamepad.buttons[1] && s.gamepad.buttons[1].pressed)]));
+  const G = xr.grab;
+  if (!G) return;
+  const r = rays.find(r => r.key === G.src);
+  if (!r) return;
+  const d = [-r.m[8], -r.m[9], -r.m[10]], p = [r.m[12], r.m[13], r.m[14]];
+  const yaw = v => Math.atan2(-v[0], -v[2]);
+  xr.syaw = G.syaw0 + (yaw(d) - yaw(G.d0));
+  // along where it pointed at first (level): how far the hand moved out / in
+  const h = Math.hypot(G.d0[0], G.d0[2]) || 1;
+  const push = ((p[0] - G.p0[0]) * G.d0[0] + (p[2] - G.p0[2]) * G.d0[2]) / h;
+  xr.dist = clampN(G.dist0 + push * 8, 1, 15);
+  xr.sy = clampN(G.sy0 + (d[1] - G.d0[1]) * xr.dist + (p[1] - G.p0[1]), -xr.dist, xr.dist);
 }
 
 function xrFrame(t, frame) {
@@ -390,6 +623,7 @@ function xrFrame(t, frame) {
     const rp = src.targetRaySpace && frame.getPose(src.targetRaySpace, xr.ref);
     if (rp) rays.push({ key: src, m: rp.transform.matrix });
   }
+  grabPads([...s.inputSources], rays);
   aim(rays);
   const layer = s.renderState.baseLayer;
   renderScene(layer.framebuffer, pose.views.map(v => {
@@ -402,7 +636,10 @@ function xrFrame(t, frame) {
 async function xrCheck() {
   if (SIM) return true;
   if (!navigator.xr) return false;
-  try { return await navigator.xr.isSessionSupported('immersive-vr'); } catch { return false; }
+  // passthrough: an 'immersive-ar' session (Quest's browser; some Pico versions)
+  try { xr.arOK = await navigator.xr.isSessionSupported('immersive-ar'); } catch { xr.arOK = false; }
+  btnCache = {};
+  try { return await navigator.xr.isSessionSupported('immersive-vr') || xr.arOK; } catch { return xr.arOK; }
 }
 
 function vrStarted() {
@@ -411,16 +648,20 @@ function vrStarted() {
   vid.play().catch(() => { });
 }
 function vrEnded() {
-  xr.session = null; xr.hits.clear();
+  xr.session = null; xr.hits.clear(); xr.grab = null; xr.menu = null;
   byId('pVR').textContent = 'Enter VR';
-  requestAnimationFrame(loop);
+  if (!xr.restarting) requestAnimationFrame(loop);
 }
 function endVR() { if (xr.session) xr.session.end(); }
 
 async function enterVR() {
   if (xr.session) { endVR(); return; }
   if (SIM) { simStart(); return; }
-  const s = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'hand-tracking'] });
+  if (!P.open) return;
+  const ar = xr.bg === 'pass' && xr.arOK;
+  const s = await navigator.xr.requestSession(ar ? 'immersive-ar' : 'immersive-vr', { optionalFeatures: ['local-floor', 'hand-tracking'] });
+  // (a headset with no see-through: 'opaque' -- draw the dark room then)
+  xr.mode = ar && s.environmentBlendMode !== 'opaque' ? 'ar' : 'vr';
   await gl.makeXRCompatible();
   s.updateRenderState({ baseLayer: new XRWebGLLayer(s, gl, { depth: true, antialias: true }) });
   try { xr.ref = await s.requestReferenceSpace('local-floor'); xr.floor = true; }
@@ -428,17 +669,21 @@ async function enterVR() {
   xr.session = s;
   s.addEventListener('end', vrEnded);
   s.addEventListener('select', e => select(e.inputSource));
-  s.addEventListener('squeeze', () => { togglePlay(); xr.uiAt = performance.now(); });
   vrStarted();
   s.requestAnimationFrame(xrFrame);
 }
 
 // ---------------------------------------------------------------- ?vrsim: the scene in the page
 if (SIM && new URLSearchParams(location.search).has('curved')) xr.curved = true;
+if (SIM) {
+  const q = new URLSearchParams(location.search);
+  if (q.get('bg')) xr.bg = q.get('bg');
+  if (q.get('menu')) setTimeout(() => { xr.menu = q.get('menu'); panelKey = ''; }, 1500);
+}
 const sim = { mouse: null, aim: (new URLSearchParams(location.search).get('aim') || '').split(',').map(Number) };
 function simStart() {
   const s = { sim: true, ended: false, end() { if (!this.ended) { this.ended = true; vrEnded(); } } };
-  xr.session = s; xr.floor = true;
+  xr.session = s; xr.floor = true; xr.mode = 'vr';
   vrStarted();
   const frame = () => {
     if (xr.session !== s) return;

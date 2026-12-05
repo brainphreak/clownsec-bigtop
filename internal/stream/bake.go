@@ -207,8 +207,9 @@ func (m *Manager) runBaked3D(ctx context.Context, s *Session, src Source, opt Op
 		ea = append(append(ea, "-map", "1:a:0"), aacArgs(opt)...)
 	}
 	ea = append(ea, enc.Args(s.Kbps, gop(s, s.Live), s.Live)...)
-	ea = append(ea, hlsArgs(s.Dir, s.Live)...)
+	ea = append(ea, s.outArgs()...)
 	encCmd := exec.CommandContext(ctx, ff, ea...)
+	s.outTo(encCmd)
 	var encErr bytes.Buffer
 	encCmd.Stderr = &encErr
 	ein, err := encCmd.StdinPipe()

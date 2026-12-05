@@ -60,6 +60,7 @@ type Options struct {
 	Bake    string  // draw the 3D view into the picture (bake.go): "fsbs", "hsbs", "ou", "anaglyph"
 	Look    *Look   // the 3D settings to start with (nil = the defaults)
 	Gain    float64 // the sound made louder (1 or 0 = as it is; up to 4: a phone's speaker too quiet)
+	Direct  bool    // a live source: a direct stream (direct.go, the least delay) instead of HLS
 }
 
 // aacArgs: the sound's encoding, made louder by opt.Gain (a limiter keeps the peaks from clipping)
@@ -86,7 +87,9 @@ type Info struct {
 	Fps     string `json:"fps"`
 	Baked   string `json:"baked,omitempty"` // the 3D view is in the picture: show it as it is
 	Name    string `json:"name,omitempty"`
-	Conv    bool   `json:"conv,omitempty"` // 2D to 3D
+	Conv    bool   `json:"conv,omitempty"`   // 2D to 3D
+	Direct  bool   `json:"direct,omitempty"` // URL is a direct stream (fragmented MP4, direct.go), not HLS
+	Codecs  string `json:"codecs,omitempty"` // a direct stream's, for MediaSource
 }
 
 type Session struct {
@@ -103,6 +106,7 @@ type Session struct {
 	look       Look // live 3D settings (live.go), under mu
 	lookVer    int
 	fetched    atomic.Int64 // the newest segment a player asked for (-1 = none)
+	bc         *direct      // a direct stream's fragments (nil: HLS)
 }
 
 // Stats: how the 2D-to-3D stream keeps up.
@@ -164,7 +168,12 @@ func (m *Manager) reap() {
 			idle := int64(60_000)
 			if s.app.Load() {
 				idle = 2 * 60_000
-			} else if s.Baked != "" { // VLC paused fetches nothing: give it a while
+			}
+			if s.bc != nil && s.bc.watchers() == 0 {
+				// a direct stream nobody is connected to: the player went (a screen capture is
+				// one at a time on a Mac -- don't hold it a minute)
+				idle = 8_000
+			} else if s.Baked != "" && !s.app.Load() { // VLC paused fetches nothing: give it a while
 				idle = 20 * 60_000
 			}
 			if now-s.last.Load() > idle {
@@ -265,6 +274,10 @@ func (m *Manager) Start(src Source, opt Options) (*Session, error) {
 	s := &Session{Dir: dir, cancel: cancel, done: make(chan struct{})}
 	s.ID, s.URL, s.StartMs, s.Live = id, m.Prefix+"/hls/"+id+"/index.m3u8", opt.StartMs, src.Live != nil
 	s.Name, s.Conv = src.Name, opt.Depth
+	if opt.Direct && src.Live != nil {
+		s.bc = newDirect()
+		s.URL, s.Direct = m.Prefix+"/live/"+id+".mp4", true
+	}
 	s.Touch()
 	s.fetched.Store(-1)
 	s.look = DefaultLook()
@@ -303,6 +316,9 @@ func (m *Manager) Start(src Source, opt Options) (*Session, error) {
 		default:
 			err = m.runPlain(ctx, s, src, opt, ff, enc)
 		}
+		if s.bc != nil {
+			s.bc.end()
+		}
 		s.mu.Lock()
 		s.Stats.Finished = true
 		if err != nil && ctx.Err() == nil {
@@ -315,7 +331,16 @@ func (m *Manager) Start(src Source, opt Options) (*Session, error) {
 	// wait for the first segment
 	deadline := time.Now().Add(45 * time.Second)
 	for time.Now().Before(deadline) {
-		if b, err := os.ReadFile(filepath.Join(dir, "index.m3u8")); err == nil && bytes.Contains(b, []byte(".ts")) {
+		if s.bc != nil {
+			select {
+			case <-s.bc.ready:
+				s.bc.mu.Lock()
+				s.Codecs = s.bc.codecs
+				s.bc.mu.Unlock()
+				return s, nil
+			default:
+			}
+		} else if b, err := os.ReadFile(filepath.Join(dir, "index.m3u8")); err == nil && bytes.Contains(b, []byte(".ts")) {
 			return s, nil
 		}
 		select {
@@ -499,8 +524,9 @@ func (m *Manager) runPlain(ctx context.Context, s *Session, src Source, opt Opti
 		a = append(append(a, "-map", fmt.Sprintf("0:%d", ai)), aacArgs(opt)...)
 	}
 	a = append(a, enc.Args(s.Kbps, gop(s, s.Live), s.Live)...)
-	a = append(a, hlsArgs(s.Dir, s.Live)...)
+	a = append(a, s.outArgs()...)
 	cmd := exec.CommandContext(ctx, ff, a...)
+	s.outTo(cmd)
 	var errb bytes.Buffer
 	cmd.Stderr = &errb
 	log.Printf("stream %s: plain %dx%d %s fps, %s %d kb/s", s.ID, s.W, s.H, s.Fps, enc.Name, s.Kbps)
@@ -568,8 +594,9 @@ func (m *Manager) runRGBD(ctx context.Context, s *Session, src Source, opt Optio
 		ea = append(ea, "-map", "0:v")
 	}
 	ea = append(ea, enc.Args(s.Kbps, gop(s, s.Live), s.Live)...)
-	ea = append(ea, hlsArgs(s.Dir, s.Live)...)
+	ea = append(ea, s.outArgs()...)
 	encCmd := exec.CommandContext(ctx, ff, ea...)
+	s.outTo(encCmd)
 	var encErr bytes.Buffer
 	encCmd.Stderr = &encErr
 	ein, err := encCmd.StdinPipe()

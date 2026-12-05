@@ -127,6 +127,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/look/{id}", s.setLook)
 	mux.HandleFunc("GET /api/streams", s.streamList)
 	mux.HandleFunc("GET /hls/{id}/{file}", s.hls)
+	mux.HandleFunc("GET /live/{file}", s.live)
 	mux.HandleFunc("GET /api/frame/{id}", s.frame)
 	s.libraryRoutes(mux)
 	return logged(mux)
@@ -143,7 +144,7 @@ func noCache(h http.Handler) http.Handler {
 func logged(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p := r.URL.Path
-		if !strings.HasPrefix(p, "/hls/") && !strings.HasPrefix(p, "/api/stats") && !strings.HasSuffix(p, "/poster") &&
+		if !strings.HasPrefix(p, "/hls/") && !strings.HasPrefix(p, "/live/") && !strings.HasPrefix(p, "/api/stats") && !strings.HasSuffix(p, "/poster") &&
 			!strings.HasSuffix(p, "/progress") && p != "/api/state" {
 			log.Printf("%s %s %s", r.RemoteAddr, r.Method, p)
 		}
@@ -331,6 +332,7 @@ type playReq struct {
 	Replace string       `json:"replace"` // the stream this one replaces (a seek)
 	Look    *stream.Look `json:"look"`    // baked 2D to 3D: the 3D settings to start with
 	Gain    float64      `json:"gain"`    // the sound louder (up to 4x)
+	Direct  bool         `json:"direct"`  // a live screen: a direct stream (least delay) instead of HLS
 	Version string       `json:"version"` // "3d": the 3D version made ahead (Convert); "2d": the file itself
 }
 
@@ -398,7 +400,7 @@ func (s *Server) play(w http.ResponseWriter, r *http.Request) {
 	seq := s.claim(client)
 	c := s.Cfg.Snapshot()
 	opt := stream.Options{Depth: req.Depth, Height: req.Height, StartMs: req.StartMs, Tier: c.Tier, Fps: req.Fps,
-		Audio: -1, Layout: req.Layout, Bake: req.Bake, Look: req.Look, Gain: req.Gain}
+		Audio: -1, Layout: req.Layout, Bake: req.Bake, Look: req.Look, Gain: req.Gain, Direct: req.Direct}
 	if opt.Height < 0 {
 		opt.Height = c.Height
 	}
@@ -570,6 +572,14 @@ func (s *Server) hls(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 	http.ServeFile(w, r, p)
+}
+
+// live: a direct stream (stream/direct.go) -- a live screen with the least delay
+func (s *Server) live(w http.ResponseWriter, r *http.Request) {
+	ss := s.Streams.Get(strings.TrimSuffix(r.PathValue("file"), ".mp4"))
+	if ss == nil || !ss.ServeDirect(w, r) {
+		http.NotFound(w, r)
+	}
 }
 
 func (s *Server) frame(w http.ResponseWriter, r *http.Request) {

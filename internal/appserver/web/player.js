@@ -293,7 +293,12 @@ async function start(atMs) {
     const bake = bakeFor();
     const body = { depth: P.src === 'conv', height: +P.quality, startMs: Math.max(0, Math.round(atMs)), replace: old ? old.id : '',
       layout: P.src === 'conv' ? '2d' : P.src, bake, look: lookNow() };
-    if (P.item.screen !== undefined) body.screen = P.item.screen; else body.id = P.item.id;
+    if (P.item.screen !== undefined) {
+      body.screen = P.item.screen;
+      // the least delay (the 3DS's game mode): one continuous stream, 60 pictures a second unless
+      // the depth model sets the pace
+      if (directOK()) { body.direct = true; if (P.src !== 'conv') body.fps = 60; }
+    } else body.id = P.item.id;
     const r = await papi('api/play', body);
     P.stream = r.stream;
     if (r.stream.durMs) P.durMs = r.stream.durMs;
@@ -307,8 +312,87 @@ async function start(atMs) {
   } finally { P.starting = false; }
 }
 
+// a direct stream can play here: Media Source Extensions (not an iPhone, whose own HLS player is
+// what reaches its glasses / TV)
+function directOK() {
+  const MS = window.ManagedMediaSource || window.MediaSource;
+  if (!MS) return false;
+  if (!elemFS && vid.canPlayType('application/vnd.apple.mpegurl')) return false;
+  return MS.isTypeSupported('video/mp4; codecs="avc1.640028,mp4a.40.2"');
+}
+
+// directPlay: a direct stream (fragmented MP4 over one connection) into the video, kept as close
+// to now as it can be: further behind than a second, it jumps; a little, it plays a little faster.
+// Returns {destroy} (kept in P.hls, so stopping works the same).
+function directPlay(st) {
+  const MS = window.ManagedMediaSource || window.MediaSource;
+  const ms = new MS();
+  const ctl = new AbortController();
+  let sb = null, dead = false;
+  const q = [];
+  vid.disableRemotePlayback = true;
+  vid.src = URL.createObjectURL(ms);
+  const pump = () => {
+    if (!sb || sb.updating || !q.length || ms.readyState !== 'open') return;
+    try { sb.appendBuffer(q[0]); q.shift(); }
+    catch (e) {
+      if (e.name === 'QuotaExceededError' && vid.currentTime > 2) { sb.remove(0, vid.currentTime - 1); return; }
+      console.warn('direct stream:', e); q.length = 0;
+    }
+  };
+  const trim = () => {
+    if (!sb || sb.updating || !sb.buffered.length) return false;
+    const from = sb.buffered.start(0), to = vid.currentTime - 6;
+    if (to - from > 4) { sb.remove(from, to); return true; }
+    return false;
+  };
+  const read = async () => {
+    while (!dead) {
+      try {
+        const res = await fetch(st.url, { signal: ctl.signal, cache: 'no-store' });
+        if (res.status === 404 || res.status === 410) { msg('The stream has ended'); return; }
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const rd = res.body.getReader();
+        for (;;) {
+          const { done, value } = await rd.read();
+          if (done) break;
+          q.push(value);
+          pump();
+        }
+      } catch (e) { if (dead) return; console.warn('direct stream:', e); }
+      await new Promise(r => setTimeout(r, 500)); // the connection dropped: again, from now
+    }
+  };
+  ms.addEventListener('sourceopen', () => {
+    const type = 'video/mp4; codecs="' + (st.codecs || 'avc1.640028,mp4a.40.2') + '"';
+    try { sb = ms.addSourceBuffer(type); } catch (e) { msg('This browser can\'t play the stream: ' + e.message); return; }
+    sb.mode = 'segments';
+    sb.addEventListener('updateend', () => { if (!trim()) pump(); });
+    read();
+  });
+  const keep = setInterval(() => {
+    if (!sb || !sb.buffered.length || vid.paused) return;
+    const end = sb.buffered.end(sb.buffered.length - 1), start = sb.buffered.start(sb.buffered.length - 1);
+    const lag = end - vid.currentTime;
+    if (lag > 1 || vid.currentTime < start) { vid.currentTime = Math.max(start, end - 0.12); vid.playbackRate = 1; }
+    else vid.playbackRate = lag > 0.3 ? 1.08 : 1;
+  }, 250);
+  return {
+    destroy() {
+      dead = true; ctl.abort(); clearInterval(keep);
+      vid.playbackRate = 1;
+      try { if (ms.readyState === 'open') ms.endOfStream(); } catch { }
+    },
+  };
+}
+
 function attach(st) {
   const live = st.live;
+  if (st.direct) {
+    P.hls = directPlay(st);
+    vid.play().catch(() => msg('Tap to play'));
+    return;
+  }
   // iPhone: Safari's own HLS (its full-screen player is what reaches external displays)
   if (!elemFS && vid.canPlayType('application/vnd.apple.mpegurl')) {
     vid.src = st.url;
