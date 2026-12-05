@@ -742,7 +742,8 @@ function settingsDialog() {
 }
 
 // ---------- wiring ----------
-$('#setbtn').onclick = settingsDialog;
+// the tabbed settings (Big Top's own page): closing them comes back here
+$('#setbtn').onclick = () => { location.href = '/?admin&settings'; };
 $('#scanbtn').onclick = async () => { await api('POST', 'api/scan'); poll(); };
 
 let polling = false;

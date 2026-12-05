@@ -968,7 +968,10 @@ function remoteHint(st, typed) {
 
 // ---------- Settings: a window with a tab per section ----------
 const setdlg = $('#setdlg');
-setdlg.addEventListener('click', e => { if (e.target === setdlg) setdlg.close(); });
+// opened from the library page's Settings (/?admin&settings): closing goes back there
+const fromApp = new URLSearchParams(location.search).has('settings');
+const setClose = () => { setdlg.close(); if (fromApp) location.href = '/app/'; };
+setdlg.addEventListener('click', e => { if (e.target === setdlg) setClose(); });
 const SET_TABS = [
   ['libs', '📚', 'Libraries'],
   ['general', '⚙', 'General'],
@@ -1110,7 +1113,7 @@ function settingsDialog(tab) {
   if (!setdlg.open) setdlg.showModal();
   renderLibs();
   $('#addlib2').onclick = () => libDialog(null);
-  $('#xclose').onclick = $('#xcancel').onclick = () => setdlg.close();
+  $('#xclose').onclick = $('#xcancel').onclick = setClose;
   $('#updcheck').onclick = async () => {
     $('#updres').textContent = 'checking…';
     try { const u = await api('POST', '/admin/api/update/check');
@@ -1792,6 +1795,7 @@ async function refresh() { await loadState(); await loadLib(); }
 refresh().then(() => {
   if (state.scan.running) poll();
   if (!state.viewer && !state.setupDone) setupWizard(); // the first time: the speed test and 2D to 3D
+  else if (fromApp) settingsDialog();
 });
 </script>
 </body>
