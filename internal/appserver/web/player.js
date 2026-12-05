@@ -534,14 +534,14 @@ function vlcPanel(box, item, src, at, view, st, onBack) {
     ${app ? `<a class="btn" id="vlcopen" href="${esc(app)}">▶ Open VLC</a><br><br>Or in` : 'In'}
     VLC: File › Open Network (Media › Open Network Stream), and paste:<br>
     <input id="vlcurl" readonly value="${esc(st.url)}"> <button id="vlccopy">Copy</button><br>
-    <span style="font-size:13px;opacity:.8">Then make VLC full screen on the glasses (in 3D mode for side by side). Keep 2d-to-3d running while you watch.</span><br>
+    <span style="font-size:13px;opacity:.8">Then make VLC full screen on the glasses (in 3D mode for side by side). Keep Big Top running while you watch.</span><br>
     ${src === 'conv' ? `<div class="look">
       <span>3D strength</span><input type="range" id="lkStr" min="0" max="6" step="0.1" value="${P.strength}"><span class="v" id="lkStrV">${P.strength}</span>
       <span>Screen depth</span><input type="range" id="lkConv" min="0" max="1" step="0.01" value="${P.conv}"><span class="v" id="lkConvV">${P.conv}</span>
       <span>Edge fix</span><input type="range" id="lkEdge" min="0" max="8" step="1" value="${P.edge}"><span class="v" id="lkEdgeV">${P.edge}</span>
       <span>Swap eyes</span><span><button id="lkSwap">${P.swap ? 'Swapped' : 'Normal'}</button></span><span></span>
     </div><span style="font-size:12px;opacity:.7">Set the 3D here first, then open VLC: these are remembered for next time.
-      (VLC can't show 2d-to-3d's controls while it plays: changing them later means coming back here and opening VLC again.)</span><br>` : ''}<br>
+      (VLC can't show Big Top's controls while it plays: changing them later means coming back here and opening VLC again.)</span><br>` : ''}<br>
     <button id="vlcback">${onBack ? 'Back to this player' : 'Close'}</button>`;
   box.querySelector('#vlccopy').onclick = () => {
     const i = box.querySelector('#vlcurl'); i.select();

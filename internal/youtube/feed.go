@@ -96,8 +96,11 @@ func (t *Tools) serveRange(w http.ResponseWriter, r *http.Request) {
 	}
 	f := pick(s)
 	size := f.Size
-	if size <= 0 {
-		if size, err = upstreamSize(ctx, f); err != nil {
+	for size <= 0 {
+		if size, err = upstreamSize(ctx, f); err == nil {
+			break
+		}
+		if !errors.Is(err, errDenied) || !fresh(s) || !pause(ctx, time.Second) {
 			http.Error(w, err.Error(), http.StatusBadGateway)
 			return
 		}
@@ -139,6 +142,14 @@ func (t *Tools) serveRange(w http.ResponseWriter, r *http.Request) {
 		if ctx.Err() != nil || errors.Is(err, errClient) {
 			return
 		}
+		// a new address: YouTube refuses it for its first few seconds (2-4 s) -- the same one again
+		// shortly, not yet another new one (which would be refused just the same)
+		if errors.Is(err, errDenied) && fresh(s) {
+			if !pause(ctx, time.Second) {
+				return
+			}
+			continue
+		}
 		fails++
 		if fails > 4 {
 			log.Printf("youtube %s: %v", id, err)
@@ -153,6 +164,19 @@ func (t *Tools) serveRange(w http.ResponseWriter, r *http.Request) {
 		} else {
 			time.Sleep(time.Duration(fails) * 500 * time.Millisecond)
 		}
+	}
+}
+
+// fresh: the streams were found moments ago (YouTube may not take their addresses yet)
+func fresh(s *streams) bool { return time.Since(s.got) < 20*time.Second }
+
+// pause waits d (false: the reader went away)
+func pause(ctx context.Context, d time.Duration) bool {
+	select {
+	case <-ctx.Done():
+		return false
+	case <-time.After(d):
+		return true
 	}
 }
 

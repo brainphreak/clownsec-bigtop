@@ -7,8 +7,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="2d-to-3d">
-<title>2d-to-3d</title>
+<meta name="apple-mobile-web-app-title" content="Big Top">
+<title>Big Top</title>
 <style>
 :root {
   --bg: #0f0d14; --panel: #1a1622; --panel2: #231d2e; --line: #352c45;
@@ -169,11 +169,12 @@ header { position: sticky; top: 0; z-index: 5; }
 </head>
 <body>
 <header>
-  <div class="logo"><b>2d</b>-to-<i>3d</i></div>
+  <div class="logo"><b>Big</b> <i>Top</i></div>
   <span class="pill" id="status">…</span>
   <div class="grow"></div>
   <span class="status" id="scanline"></span>
   <button id="scanbtn">Scan for new videos</button>
+  <button id="libVR" hidden title="Watch in a VR headset: pick from the library in VR">🥽 Enter VR</button>
   <button id="setbtn">Settings</button>
 </header>
 <main>
@@ -260,5 +261,6 @@ header { position: sticky; top: 0; z-index: 5; }
 <script src="browse.js"></script>
 <script src="player.js"></script>
 <script src="vr.js"></script>
+<script src="vrlib.js"></script>
 </body>
 </html>

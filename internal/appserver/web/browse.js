@@ -410,7 +410,7 @@ async function setWatched(id, on) {
 // Watch buttons: 2D files can be watched in 2D or converted to 3D; 3D files in 3D. Resume when this
 // browser stopped part-way.
 function watchButtons(it, box) {
-  if (!state.ffmpeg) { box.innerHTML = '<span class="hint">Watching needs FFmpeg on the computer running 2d-to-3d.</span>'; return; }
+  if (!state.ffmpeg) { box.innerHTML = '<span class="hint">Watching needs FFmpeg on the computer running Big Top.</span>'; return; }
   const lay = layoutOf(it);
   const resume = it.pos > 30000 && !it.watched && (!it.dur || it.pos < it.dur - 60000) ? it.pos : 0;
   const modes = lay === '2d'
