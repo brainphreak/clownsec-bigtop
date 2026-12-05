@@ -692,10 +692,13 @@ function renderScene(fb, views) {
   const si = haveFrame ? srcInfo() : null;
   const hw = xr.size / 2, hh = si ? hw / si.ar : hw * 9 / 16;
   const floorY = -(xr.floor ? xr.headY : 1.3);
+  // the theater: you sit in it -- eyes a seated height above its floor, whatever the headset takes
+  // the real floor to be (a low sofa, or a floor set a little off, put the seats at your shoulders)
+  const theaterFloor = -clampN(xr.floor ? xr.headY : 1.2, 1.1, 1.3);
   for (const v of views) {
     gl.viewport(v.vp[0], v.vp[1], v.vp[2], v.vp[3]);
     const pv = mul(v.proj, v.view);
-    if (xr.mode === 'vr' && bgOf(xr.bg).theater) drawTheater(pv, hw, hh, floorY, !!si);
+    if (xr.mode === 'vr' && bgOf(xr.bg).theater) drawTheater(pv, hw, hh, theaterFloor, !!si);
     useRoom(pv);
     drawSurroundings(pv);
     // floor, lit by the screen (the dark room and the cinema)
