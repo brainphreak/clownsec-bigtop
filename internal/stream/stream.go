@@ -46,6 +46,32 @@ type Source struct {
 	LiveAudio []string
 	LiveMuxed bool
 	Name      string
+	Moflex    *Moflex // a moflex file (read through In, not Path)
+}
+
+// Moflex: FFmpeg can't seek in a moflex and times its pictures by counting them at the declared
+// rate, so it reads one from In (a local address serving the file from a keyframe start; StartMs
+// says that start's time) and the pictures are timed again here. A 3D moflex interleaves the eyes,
+// L,R,L,R: they're put side by side (full SBS, Media.W already counts both).
+type Moflex struct {
+	In     string
+	Rate   string // pictures (in 3D: pairs) a second, "num/den"
+	Stereo bool
+}
+
+// pre: the start of the file's picture chain (with its trailing comma; "" = nothing to do)
+func (src Source) pre() string {
+	switch {
+	case src.Moflex != nil && src.Moflex.Stereo:
+		r := src.Moflex.Rate
+		return fmt.Sprintf("split[ma][mb];[ma]select='not(mod(n\\,2))',setpts=N/(%s)/TB[ml];"+
+			"[mb]select='mod(n\\,2)',setpts=N/(%s)/TB[mr];[ml][mr]hstack=2,", r, r)
+	case src.Moflex != nil:
+		return fmt.Sprintf("setpts=N/(%s)/TB,", src.Moflex.Rate)
+	case src.Media != nil && src.Media.Interl:
+		return "yadif,"
+	}
+	return ""
 }
 
 // Options: how.
@@ -457,6 +483,9 @@ func input(src Source, opt Options) []string {
 	if src.Live != nil {
 		return src.Live
 	}
+	if src.Moflex != nil { // from its start already
+		return []string{"-f", "moflex", "-i", src.Moflex.In}
+	}
 	a := []string{}
 	if opt.StartMs > 0 {
 		a = append(a, "-ss", fmt.Sprintf("%.3f", float64(opt.StartMs)/1000))
@@ -484,9 +513,6 @@ func audioIndex(src Source, opt Options) int {
 
 func videoChain(src Source, s *Session) string {
 	var c []string
-	if src.Media != nil && src.Media.Interl {
-		c = append(c, "yadif")
-	}
 	if src.Live != nil {
 		c = append(c, fmt.Sprintf("fps=%s", s.Fps),
 			fmt.Sprintf("scale=%d:%d:force_original_aspect_ratio=decrease:flags=bicubic", s.W, s.H),
@@ -494,7 +520,7 @@ func videoChain(src Source, s *Session) string {
 	} else {
 		c = append(c, fmt.Sprintf("fps=%s", s.Fps), fmt.Sprintf("scale=%d:%d:flags=bicubic", s.W, s.H))
 	}
-	return strings.Join(append(c, "setsar=1", "format=yuv420p"), ",")
+	return src.pre() + strings.Join(append(c, "setsar=1", "format=yuv420p"), ",")
 }
 
 func gop(s *Session, live bool) int {

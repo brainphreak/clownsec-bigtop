@@ -398,6 +398,9 @@ func (s *Server) libItems(w http.ResponseWriter, r *http.Request) {
 		if it.Media != nil {
 			x.DurMs, x.W, x.H = it.Media.DurMs, it.Media.W, it.Media.H
 		}
+		if a := app3D(it.Path, x.Info.Is3D); a != x.Info.Is3D {
+			x.Info.Is3D, x.W = a, x.W*2
+		}
 		if p := prog[it.ID]; p != nil {
 			x.Pos, x.Watched = p.PosMs, p.Watched
 		}
@@ -432,7 +435,7 @@ func (s *Server) itemInfo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	in := it.Info()
-	out := map[string]any{"id": it.ID, "title": in.Title, "is3d": in.Is3D, "fmt": fileFormat(it.Path)}
+	out := map[string]any{"id": it.ID, "title": in.Title, "is3d": app3D(it.Path, in.Is3D), "fmt": fileFormat(it.Path)}
 	if it.IsEpisode() {
 		out["show"], out["season"], out["episode"] = in.Show, in.Season, in.Episode
 	}

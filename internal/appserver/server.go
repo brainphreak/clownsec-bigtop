@@ -448,6 +448,18 @@ func (s *Server) play(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		src = stream.Source{Path: p, Media: m, Name: s.titleOf(req.ID, filepath.Base(p))}
+		if library.IsMoflex(p) { // read from a keyframe start (moflex.go); 3D comes out full side by side
+			mf, mm, at, err := moflexSource(p, m, opt.StartMs)
+			if err != nil {
+				fail(w, 500, err)
+				return
+			}
+			src.Moflex, src.Media, opt.StartMs = mf, mm, at
+			opt.Layout = "2d"
+			if mf.Stereo {
+				opt.Layout = "fsbs"
+			}
+		}
 		// made 3D ahead of time: that (full side by side) instead of making the 3D now
 		if s.Jobs != nil && req.Version != "2d" && (req.Version == "3d" || req.Depth) {
 			if j := s.Jobs.Done(req.ID); j != nil {

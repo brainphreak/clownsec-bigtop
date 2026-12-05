@@ -121,10 +121,7 @@ func (s *Session) planBake(src Source, opt Options) error {
 func (m *Manager) runBakedFile(ctx context.Context, s *Session, src Source, opt Options, ff string, enc Encoder) error {
 	a := []string{"-hide_banner", "-nostdin", "-v", "error"}
 	a = append(a, input(src, opt)...)
-	pre := fmt.Sprintf("fps=%s,", s.Fps)
-	if src.Media.Interl {
-		pre = "yadif," + pre
-	}
+	pre := src.pre() + fmt.Sprintf("fps=%s,", s.Fps)
 	g := bakeGraph(fmt.Sprintf("[0:%d]", src.Media.Video), opt.Layout, opt.Bake, s.eyeW, s.eyeH, pre)
 	a = append(a, "-filter_complex", g+";[v]format=yuv420p[vo]", "-map", "[vo]")
 	if ai := audioIndex(src, opt); ai >= 0 {
@@ -170,9 +167,7 @@ func (m *Manager) runBaked3D(ctx context.Context, s *Session, src Source, opt Op
 	if src.Live != nil {
 		chain = fmt.Sprintf("fps=%s,scale=%d:%d:force_original_aspect_ratio=decrease:flags=bicubic,pad=%d:%d:(ow-iw)/2:(oh-ih)/2,setsar=1", s.Fps, W, H, W, H)
 	} else {
-		if src.Media.Interl {
-			chain = "yadif," + chain
-		}
+		chain = src.pre() + chain
 		vmap = fmt.Sprintf("0:%d", src.Media.Video)
 	}
 	da = append(da, "-map", vmap, "-vf", chain, "-an", "-sn", "-dn",
