@@ -231,7 +231,8 @@ function bakeFor() {
   return P.view === '2d' ? '2d' : P.view;
 }
 
-function openPlayer(item, src, atMs) {
+// shared: a stream already made (watching together: the party's) -- play it, don't make another
+function openPlayer(item, src, atMs, shared) {
   P.item = item; P.src = src; P.open = true; P.durMs = item.dur || 0;
   P.quality = P.quality ?? (state ? state.config.height : 1080);
   byId('pQ').value = P.quality;
@@ -244,7 +245,7 @@ function openPlayer(item, src, atMs) {
   byId('player').classList.add('on');
   document.body.style.overflow = 'hidden';
   haveFrame = false;
-  start(atMs || 0);
+  if (shared) useStream(shared, atMs || 0); else start(atMs || 0);
   requestAnimationFrame(loop);
   xrCheck().then(ok => byId('pVR').style.display = ok ? '' : 'none');
   wake();
@@ -253,9 +254,11 @@ function openPlayer(item, src, atMs) {
 async function closePlayer() {
   saveProgress('stopped');
   P.open = false;
+  const inParty = !!P.party;
+  if (inParty) partyLeave(true);   // (the stream goes on for the others; it ends with the last)
   if (xr.session) xr.session.end();
   if (document.fullscreenElement || document.webkitFullscreenElement) (document.exitFullscreen || document.webkitExitFullscreen).call(document).catch?.(() => { });
-  stopStream();
+  stopStream(inParty);
   byId('player').classList.remove('on');
   document.body.style.overflow = '';
   msg('');
@@ -274,11 +277,12 @@ function saveProgress(st) {
 setInterval(() => { if (P.open && !vid.paused) saveProgress('playing'); }, 10000);
 window.addEventListener('pagehide', () => { if (P.open) saveProgress('stopped'); });
 
-function stopStream() {
+// keep: the stream goes on on the computer (others are watching it)
+function stopStream(keep) {
   clearInterval(P.statsTimer);
   if (P.hls) { P.hls.destroy(); P.hls = null; }
   vid.removeAttribute('src'); vid.load();
-  if (P.stream) { fetch('api/stop/' + P.stream.id, { method: 'POST' }); }
+  if (P.stream && !keep) { fetch('api/stop/' + P.stream.id, { method: 'POST' }); }
   P.stream = null;
 }
 
@@ -306,6 +310,7 @@ async function start(atMs) {
     if (STILL) STILL.src = 'api/frame/' + r.stream.id; else attach(r.stream);
     P.statsTimer = setInterval(pollStats, 3000);
     msg('');
+    if (P.party) partyNewStream(r.stream, atMs);   // everyone watching together moves to it
   } catch (e) {
     msg('Could not play: ' + e.message);
     P.stream = null;
@@ -386,7 +391,18 @@ function directPlay(st) {
   };
 }
 
-function attach(st) {
+// a stream someone else started (watching together), from atMs
+function useStream(st, atMs) {
+  clearInterval(P.statsTimer);
+  if (P.hls) { P.hls.destroy(); P.hls = null; }
+  P.stream = st;
+  if (st.durMs) P.durMs = st.durMs;
+  byId('player').classList.toggle('plain', !!st.baked || (P.src === '2d' && !elemFS));
+  attach(st, Math.max(0, (atMs - (st.startMs || 0)) / 1000));
+  P.statsTimer = setInterval(pollStats, 3000);
+  msg('');
+}
+function attach(st, from) {
   const live = st.live;
   if (st.direct) {
     P.hls = directPlay(st);
@@ -398,7 +414,7 @@ function attach(st) {
     vid.src = st.url;
   } else if (window.Hls && Hls.isSupported()) {
     const h = new Hls(live ? { liveSyncDuration: 1.5, maxLiveSyncPlaybackRate: 1.1, backBufferLength: 10 }
-      : { startPosition: 0, maxBufferLength: 60, backBufferLength: 60, liveSyncDurationCount: 1e9, liveMaxLatencyDurationCount: Infinity });
+      : { startPosition: from || 0, maxBufferLength: 60, backBufferLength: 60, liveSyncDurationCount: 1e9, liveMaxLatencyDurationCount: Infinity });
     h.loadSource(st.url);
     h.attachMedia(vid);
     h.on(Hls.Events.ERROR, (e, d) => { if (d.fatal) { console.warn(d); if (d.type === Hls.ErrorTypes.MEDIA_ERROR) h.recoverMediaError(); else msg('Stream error: ' + d.details); } });
@@ -406,6 +422,7 @@ function attach(st) {
   } else if (vid.canPlayType('application/vnd.apple.mpegurl')) {
     vid.src = st.url;
   } else { msg('This browser can\'t play HLS.'); return; }
+  if (from && !P.hls) vid.addEventListener('loadedmetadata', () => { vid.currentTime = from; }, { once: true });
   vid.play().catch(() => msg('Tap to play'));
 }
 

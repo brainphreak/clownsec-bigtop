@@ -48,10 +48,12 @@ function libs() {
   if (!state) return [];
   const out = state.libraries.filter(l => l.id !== MIRROR).map(l => ({ id: l.id, name: l.name }));
   if ((state.screens || []).length) out.push({ id: MIRROR, name: 'Mirror' });
+  if (PT.list.some(v => v.id !== P.party)) out.unshift({ id: 'party', name: '👥 Together' });
   return out;
 }
 
 async function libLoad(id, again) {
+  if (id === 'party') { partyList(); return; }
   if (id === MIRROR || (L.data[id] && !again)) { LIB.key = ''; return; }
   L.loading = true; L.err = ''; LIB.key = '';
   try { L.data[id] = await api('GET', `api/libraries/${id}/items?client=${encodeURIComponent(webClient)}`); }
@@ -142,7 +144,7 @@ function wrap(c, t, w, maxLines) {
 function btn(id, label, x, y, w, h, act, o = {}) { libBtns.push({ id, label, x, y, w, h, act, ...o }); }
 
 function drawLib(hover) {
-  const key = [L.lib, L.view, L.page, L.epPage, L.season, L.sort, L.loading, L.err, P.open, hover && hover.id, imgs.size,
+  const key = [PT.list.map(v => v.id + v.members).join(), L.lib, L.view, L.page, L.epPage, L.season, L.sort, L.loading, L.err, P.open, hover && hover.id, imgs.size,
     L.item && L.item.id, L.show && L.show.id, state && state.libraries.length].join('|');
   if (key === LIB.key) return;
   LIB.key = key;
@@ -198,6 +200,7 @@ function note(c, t) {
 function drawGrid(c) {
   if (!state) return note(c, 'Loading…');
   if (L.lib === MIRROR) return drawMirror(c);
+  if (L.lib === 'party') return drawParties(c);
   if (L.err) return note(c, L.err);
   if (!L.data[L.lib]) return note(c, L.loading ? 'Loading…' : 'Nothing here yet.');
   const all = libTitles();
@@ -242,6 +245,20 @@ function drawTile(c, t, x, y, w, h, on) {
   c.fillStyle = '#eee'; c.font = '600 22px system-ui, sans-serif';
   c.fillText(fitText(c, t.title, w), x, y + h + 22);
   if (t.year) { c.fillStyle = '#999'; c.font = '20px system-ui, sans-serif'; c.fillText(String(t.year), x, y + h + 46); }
+}
+
+// watching together: join someone (their stream, their place in it)
+function drawParties(c) {
+  const ps = PT.list.filter(v => v.id !== P.party);
+  if (!ps.length) return note(c, 'Nobody is watching together right now.');
+  ps.slice(0, 6).forEach((v, i) => {
+    const y = 140 + i * 120;
+    c.fillStyle = '#eee'; c.font = '600 32px system-ui, sans-serif';
+    c.fillText(fitText(c, v.item.name, 1000), 60, y + 36);
+    c.fillStyle = '#999'; c.font = '24px system-ui, sans-serif';
+    c.fillText(`${v.members} watching  ·  ${v.playing ? 'playing' : 'paused'} at ${fmtTime(v.posMs)}  ·  ${v.id}`, 60, y + 76);
+    btn('join-' + v.id, '👥  Join', LW - 360, y, 300, 100, () => { xr.lib = false; xr.ui = true; partyJoin(v.id); }, { pri: true });
+  });
 }
 
 function drawMirror(c) {

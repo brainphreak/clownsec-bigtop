@@ -28,7 +28,7 @@ const xr = {
   session: null, ref: null, floor: false, mode: 'vr', arOK: false, restarting: false,
   dist: ls.get('xr.dist', 3), size: ls.get('xr.size', 4), curved: ls.get('xr.curved', false),
   stage: null, recenter: true,
-  syaw: 0, sy: 0,              // the screen moved by a grab: turned round the viewer, raised / lowered
+  syaw: 0, sy: 0, spitch: 0,   // the screen moved by a grab: turned round the viewer, raised / lowered; tilted to face you (recenter looking up / down)
   grab: null,                  // the grip held: {src, d0, p0, syaw0, sy0, dist0}
   bg: ls.get('xr.bg', 'dark'), menu: null,
   ui: true, uiAt: 0, hits: new Map(), btnPrev: new Map(), lastSeek: 0,
@@ -265,7 +265,7 @@ void main() {
   vec3 L = q - vp; float d = max(length(L), 0.01); vec3 l = L / d;
   float a = max(lsize.x * lsize.y * 2.0, 5.0);
   float lit = max(dot(normalize(vn), l), 0.0) * (0.25 + 0.75 * clamp(-l.z, 0.0, 1.0)) * a / (a + d * d);
-  float amb = 0.09 + 0.2 * house + 0.12 * house * max(vn.y, 0.0);
+  float amb = 0.13 + 0.17 * house + 0.12 * house * max(vn.y, 0.0);
   gl_FragColor = vec4(base * (amb + (lcol + 0.15) * lit * 3.2), 1.0);
 }`;
 const TH = { key: '', n: 0, blank: 0, col: [0.5, 0.5, 0.55], want: [0.5, 0.5, 0.55], house: 1, sampled: 0 };
@@ -299,7 +299,18 @@ function buildTheater(D, hw, hh, sy, fy) {
   const rowZ = k => -k * PITCH - (k > 0 ? 0.1 : 0);
   const rows = [];
   for (let k = -3; k <= 14; k++) { if (k > 0 && rowZ(k) - 0.6 < front + 2.4) break; rows.push(k); }
-  const lvl = k => fy - k * RISE;
+  // each row in front low enough that its seat backs stay under your view of the screen's bottom
+  // edge (a big or near screen: they step down more steeply)
+  const yb = sy - hh, lv = {};
+  const lvl = k => {
+    if (lv[k] !== undefined) return lv[k];
+    let y = fy - k * RISE;
+    if (k > 0) {
+      const zb = -(rowZ(k) + 0.2), sight = yb * Math.min(zb, D) / D;
+      y = Math.min(y, sight - 1.25, lvl(k - 1));
+    }
+    return (lv[k] = y);
+  };
   const kmax = rows[rows.length - 1], low = lvl(Math.max(kmax, 0)), base = low - 0.4;
   const top = Math.max(fy + 7, sy + hh + 2.4);
   // the stepped floor
@@ -527,6 +538,7 @@ const MAIN = (() => {
     { id: 'm-src', label: () => 'Video:  ' + srcLabel() + '  ▾', act: () => { xr.menu = 'src'; } },
     { id: 'm-bg', label: () => 'Background:  ' + bgOf(xr.bg).label + '  ▾', act: () => { xr.menu = 'bg'; } },
     { id: 'm-lib', label: '☰  Library', act: () => libOpen() },
+    { id: 'm-party', label: () => P.party && PT.v ? `👥 ${P.party} · ${PT.v.members}` : '👥  Together', act: () => { if (P.party) partyLeave(); else partyStart(); } },
   ]);
   return b;
 })();
@@ -534,7 +546,7 @@ const MAIN = (() => {
 let panelKey = '';
 function drawPanel(hover) {
   const t = Math.floor(nowMs() / 1000);
-  const key = [t, vid.paused, P.strength, P.conv, xr.size.toFixed(2), xr.dist, xr.curved, P.src, xr.bg, xr.menu, xr.arOK,
+  const key = [t, P.party, PT.v && PT.v.members, vid.paused, P.strength, P.conv, xr.size.toFixed(2), xr.dist, xr.curved, P.src, xr.bg, xr.menu, xr.arOK,
     hover && hover.id, hover && hover.bar && Math.round(hover.u * 200)].join('|');
   if (key === panelKey) return;
   panelKey = key;
@@ -568,9 +580,11 @@ function drawPanel(hover) {
     c.fillStyle = on ? '#e63946' : b.sel && b.sel() ? '#4b4b8f' : '#2c2c35';
     rrect(c, b.x, b.y, b.w, b.h, 18); c.fill();
     c.fillStyle = b.off ? '#777' : '#fff';
-    c.font = '600 30px system-ui, sans-serif';
+    const lab = typeof b.label === 'function' ? b.label() : b.label;
+    let fs = 30;
+    do c.font = `600 ${fs}px system-ui, sans-serif`; while (c.measureText(lab).width > b.w - 24 && --fs > 18);
     c.textAlign = 'center';
-    c.fillText(typeof b.label === 'function' ? b.label() : b.label, b.x + b.w / 2, b.y + b.h / 2 + 1);
+    c.fillText(lab, b.x + b.w / 2, b.y + b.h / 2 + 1);
     c.textAlign = 'left';
   }
   c.font = '24px system-ui, sans-serif'; c.fillStyle = '#888'; c.textAlign = 'center';
@@ -602,7 +616,7 @@ const CTRL = {
 PANELS.push(CTRL);
 const panelModel = () => pModel(CTRL);
 // the screen's frame: the viewer's, turned and raised as a grab left it (the panel stays by you)
-const screenBase = () => M.of(xr.stage, M.RY(xr.syaw), M.T(0, xr.sy, 0));
+const screenBase = () => M.of(xr.stage, M.RY(xr.syaw), M.RX(xr.spitch), M.T(0, xr.sy, 0));
 
 // recenter: the screen straight ahead of where the head looks now (turning only, never tilting)
 function doRecenter(head) {
@@ -610,7 +624,13 @@ function doRecenter(head) {
   const yaw = Math.atan2(-fx, -fz);
   xr.stage = mul(M.T(head[12], head[13], head[14]), M.RY(yaw));
   xr.headY = head[13];
-  xr.syaw = 0; xr.sy = 0;
+  // up / down too: where you look (lying back, looking down): in the theater the screen moves up
+  // or down its wall; elsewhere it also tilts to face you
+  const pitch = clampN(Math.asin(clampN(-head[9], -1, 1)), -1.2, 1.2);
+  xr.syaw = 0;
+  if (Math.abs(pitch) < 0.12) { xr.sy = 0; xr.spitch = 0; }   // (about level: level)
+  else if (bgOf(xr.bg).theater && xr.mode === 'vr') { xr.spitch = 0; xr.sy = clampN(xr.dist * Math.tan(pitch), -xr.dist, xr.dist); }
+  else { xr.spitch = pitch; xr.sy = 0; }
   for (const p of PANELS) p.pose = null;
   xr.recenter = false;
 }

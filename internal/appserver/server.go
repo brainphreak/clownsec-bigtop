@@ -134,6 +134,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/frame/{id}", s.frame)
 	s.libraryRoutes(mux)
 	s.youtubeRoutes(mux)
+	s.partyRoutes(mux)
 	return logged(mux)
 }
 
@@ -499,6 +500,10 @@ func (s *Server) play(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) stop(w http.ResponseWriter, r *http.Request) {
+	if partyStreamMembers(r.PathValue("id")) > 1 { // others are still watching it
+		writeJSON(w, map[string]bool{"ok": true})
+		return
+	}
 	s.Streams.Stop(r.PathValue("id"))
 	writeJSON(w, map[string]bool{"ok": true})
 }

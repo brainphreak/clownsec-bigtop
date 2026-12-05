@@ -174,6 +174,7 @@ header { position: sticky; top: 0; z-index: 5; }
   <div class="grow"></div>
   <span class="status" id="scanline"></span>
   <button id="scanbtn">Scan for new videos</button>
+  <button id="libParty" hidden title="Join someone watching: you see the same thing at the same moment">👥 Watch together</button>
   <button id="libVR" hidden title="Watch in a VR headset: pick from the library in VR">🥽 Enter VR</button>
   <button id="setbtn">Settings</button>
 </header>
@@ -220,6 +221,7 @@ header { position: sticky; top: 0; z-index: 5; }
     <button id="pBack" title="Close (Esc)">✕</button>
     <div id="title"></div>
     <button id="pVR" style="display:none">Enter VR</button>
+    <button id="pParty" title="Watch together: others join from their own headset, browser or phone and see the same thing at the same moment (one stream for everyone)">👥 Together</button>
     <button id="pVLC" title="Play in VLC (the 3D view drawn into the picture)">VLC</button>
     <button id="pFS" title="Full screen (f)">⛶ Full screen</button>
   </div>
@@ -262,5 +264,6 @@ header { position: sticky; top: 0; z-index: 5; }
 <script src="player.js"></script>
 <script src="vr.js"></script>
 <script src="vrlib.js"></script>
+<script src="party.js"></script>
 </body>
 </html>
