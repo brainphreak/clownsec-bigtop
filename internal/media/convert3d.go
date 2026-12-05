@@ -131,6 +131,7 @@ func (t *Tool) Transcode3D(ctx context.Context, j Job, moflex bool, q int, newCo
 			"-preset", "medium", "-me_method", "hex", "-g", "240", "-keyint_min", "48")
 		if asel != "" {
 			ea = append(ea, "-c:a", "pcm_s16le", "-ar", "44100", "-ac", "2", "-mo_audio", "adpcm")
+			ea = append(ea, soundFromStart(j)...)
 		}
 		ea = append(ea, liveOut(j)...)
 		if j.Live == nil { // (live: never -- it buffers to find the shorter stream, and live never ends)
@@ -163,6 +164,7 @@ func (t *Tool) Transcode3D(ctx context.Context, j Job, moflex bool, q int, newCo
 		ea = append(ea, gameOut(j)...)
 		if asel != "" {
 			ea = append(ea, "-c:a", "aac", "-ac", "2", "-ar", "48000", "-b:a", "128k")
+			ea = append(ea, soundFromStart(j)...)
 		}
 		if j.Live == nil {
 			// (live: no -shortest -- it buffers up to 10 s to find the shorter stream, and a live

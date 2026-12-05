@@ -128,6 +128,7 @@ func Args(j Job) []string {
 	if asel != "" {
 		// stereo: a 5.1 track otherwise comes out as 6-channel AAC, which the 3DS plays as silence
 		a = append(a, "-c:a", "aac", "-ac", "2", "-ar", "48000", "-b:a", "128k")
+		a = append(a, soundFromStart(j)...)
 	}
 	return append(a, "-f", "mpegts", "-muxdelay", "0", "-muxpreload", "0", "pipe:1")
 }
@@ -309,4 +310,16 @@ func OUMedia(m *library.Media, layout string, stereo bool) *library.Media {
 		c.H /= 2
 	}
 	return &c
+}
+
+// soundFromStart: silence from the stream's first picture until the sound begins. Starting part
+// way in, the picture starts at the keyframe before (a copied YouTube feed, a file's -ss) and the
+// sound where asked: seconds of picture with no sound first -- and a 3DS that sees ~2 s of picture
+// without sound decides there is none, and plays the whole stream silent (so: now and then, after
+// a switch or a seek). Not for live sources (mirroring), which start together.
+func soundFromStart(j Job) []string {
+	if j.Live != nil {
+		return nil
+	}
+	return []string{"-af", "aresample=async=1:first_pts=0"}
 }
