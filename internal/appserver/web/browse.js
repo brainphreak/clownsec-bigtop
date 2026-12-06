@@ -761,5 +761,27 @@ async function poll() {
 }
 async function refresh() { await loadState(); await loadLib(); }
 
+// the top line, as on Big Top's own page: the home address(es) a 3DS at home can enter, and with
+// remote access on, the internet address it uses away from home (asked of clownsec.com at most every
+// 10 minutes). Another device without remote admin isn't told them: the line stays hidden.
+let netIP = '', netAt = 0;
+async function showAddr() {
+  let a;
+  try { a = await api('GET', '/admin/api/state'); } catch { return; }
+  if (a.viewer || !a.addresses) { $('#addr').hidden = true; return; }
+  let t = 'Home: ' + (a.addresses.join('  ·  ') || 'no network address');
+  let tip = 'At home: if the 3DS does not find this server by itself, enter one of these addresses';
+  if (a.remoteOn) {
+    if (Date.now() - netAt > 600000) {
+      netAt = Date.now();
+      try { netIP = (await api('GET', '/admin/api/netcheck')).ip || '(unknown)'; } catch { netIP = '(unknown)'; }
+    }
+    t += '   ·   Internet: ' + netIP + ':' + a.port;
+    tip += '. Away from home: the internet address (the router must forward port ' + a.port + ' to this computer)';
+  }
+  $('#addr').textContent = t; $('#addr').title = tip; $('#addr').hidden = false;
+}
+showAddr(); setInterval(showAddr, 60000);
+
 refresh().then(() => { if (state.scan && state.scan.running || state.depth && state.depth.state) poll(); if (window.deepLink) deepLink(); })
   .catch(e => $('#status').textContent = e.message);
