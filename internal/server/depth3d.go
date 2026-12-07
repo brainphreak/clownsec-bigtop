@@ -278,6 +278,10 @@ func (s *Server) MeasureDepthModels() {
 	}
 	s.Cfg.Update(func(c *config.Config) { c.Depth3DSpeeds = sp })
 	s.appStreamTest()
+	// every size was loaded to be timed: keep only the ones in use
+	c := s.Cfg.Snapshot()
+	app, _ := s.AppPick()
+	s.Depth3D.Unload(c.Depth3DTier(), c.Depth3DWebTier(), app)
 }
 
 // appStreamTest: the phone apps' 2D made 3D live -- their own stream (depth, eyes drawn side by

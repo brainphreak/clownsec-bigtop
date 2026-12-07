@@ -6,6 +6,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 )
@@ -16,13 +17,16 @@ import (
 type Engine struct {
 	Pk *Packages
 
-	mu   sync.Mutex
-	tier int // Distill input width (322/392/448), 0 = MiDaS, -1 = off
-	rt   *Runtime
-	sess map[string]*Session // by model file
+	mu    sync.Mutex
+	tier  int // Distill input width (322/392/448), 0 = MiDaS, -1 = off
+	rt    *Runtime
+	sess  map[string]*Session // by model file
+	tiers map[string]int      // each loaded model file's depth size
 }
 
-func NewEngine(pk *Packages) *Engine { return &Engine{Pk: pk, tier: -1, sess: map[string]*Session{}} }
+func NewEngine(pk *Packages) *Engine {
+	return &Engine{Pk: pk, tier: -1, sess: map[string]*Session{}, tiers: map[string]int{}}
+}
 
 // SetTier picks the depth size (-1 = 2D to 3D off).
 func (e *Engine) SetTier(t int) {
@@ -82,7 +86,36 @@ func (e *Engine) session(tier, w, h int) (*Session, error) {
 	}
 	log.Printf("2D to 3D: %s on %s (loaded in %v)", m.File.File, s.Device, time.Since(t0).Round(100*time.Millisecond))
 	e.sess[path] = s
+	e.tiers[path] = tier
 	return s, nil
+}
+
+// Unload frees every loaded model whose depth size isn't one of keep (the ones in use: the 3DS's,
+// the browser's, the apps'). The 2D-to-3D test loads and times every installed size -- the Large
+// ones too, each in the graphics memory -- and they stayed loaded after it. A model a stream is
+// running waits for its picture to finish; a stream still holding a freed model gets an error
+// rather than a crash (Session.Run).
+func (e *Engine) Unload(keep ...int) {
+	e.mu.Lock()
+	var drop []*Session
+	for path, s := range e.sess {
+		t := e.tiers[path]
+		if t == e.tier || slices.Contains(keep, t) {
+			continue
+		}
+		delete(e.sess, path)
+		delete(e.tiers, path)
+		drop = append(drop, s)
+	}
+	e.mu.Unlock()
+	for _, s := range drop {
+		s.mu.Lock()
+		s.Close()
+		s.mu.Unlock()
+	}
+	if len(drop) > 0 {
+		log.Printf("2D to 3D: unloaded %d depth model(s) not in use", len(drop))
+	}
 }
 
 // Converter: a converter for one stream of a w x h picture into an outW x outH side-by-side frame.
@@ -195,7 +228,10 @@ func (e *Engine) Measure(tier, frames int) (float64, error) {
 		e.mu.Lock()
 		if s := e.sess[path]; s != nil && tier != e.tier {
 			delete(e.sess, path)
+			delete(e.tiers, path)
+			s.mu.Lock()
 			s.Close()
+			s.mu.Unlock()
 		}
 		e.mu.Unlock()
 	}

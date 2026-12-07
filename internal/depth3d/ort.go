@@ -356,6 +356,9 @@ func (s *Session) Input() []float32 { return s.buf }
 
 // Run estimates depth from Input() into out (H*W values, bigger = nearer).
 func (s *Session) Run(out []float32) error {
+	if s.s == 0 {
+		return errors.New("the depth model was unloaded")
+	}
 	r := s.r
 	x := s.x // the call's scratch, in the Session (on the heap, so it stays where ONNX Runtime writes)
 	var pin runtime.Pinner
