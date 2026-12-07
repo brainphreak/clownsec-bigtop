@@ -12,10 +12,12 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/brainphreak/clownsec-bigtop/internal/catalog"
@@ -40,6 +42,10 @@ type Status struct {
 	Added   int    `json:"added"`
 	Last    int64  `json:"last,omitempty"` // unix time the last scan finished
 	Error   string `json:"error,omitempty"`
+	Found   int    `json:"found,omitempty"`    // videos found so far while listing a library's folders
+	Folder  string `json:"folder,omitempty"`   // the folder being listed
+	Stop    bool   `json:"stopping,omitempty"` // asked to stop: finishing the file it is on
+	Stopped bool   `json:"stopped,omitempty"`  // the last scan was stopped before the end
 }
 
 type Scanner struct {
@@ -49,11 +55,13 @@ type Scanner struct {
 	Media   *media.Tool // ffprobe for non-moflex files (nil or missing: probed later, on demand)
 	DataDir string
 
-	run    sync.Mutex // one scan at a time
-	again  bool       // asked to scan while one ran: once more when it ends (a library changed)
-	mu     sync.Mutex
-	status Status
-	tmdb   *tmdb.Client // nil = TMDB off
+	run       sync.Mutex      // one scan at a time
+	againAll  bool            // asked to scan everything while one ran: once more when it ends
+	againLibs map[string]bool // asked to scan these libraries while one ran (a library changed)
+	stop      atomic.Bool     // asked to stop the running scan
+	mu        sync.Mutex
+	status    Status
+	tmdb      *tmdb.Client // nil = TMDB off
 }
 
 // SetTMDB: fill in missing info from TMDB (key "" = through clownsec.com), or not.
@@ -88,41 +96,75 @@ func (sc *Scanner) set(f func(*Status)) {
 	sc.mu.Unlock()
 }
 
-// Start runs a scan in the background unless one is running. refresh = work out every file's
-// info again (after a catalog update, or to pick up edits to the files' trailers).
-func (sc *Scanner) Start(refresh bool) bool {
+// Start runs a scan of every library in the background unless one is running. refresh = work out
+// every file's info again (after a catalog update, or to pick up edits to the files' trailers).
+func (sc *Scanner) Start(refresh bool) bool { return sc.StartLibs(refresh, nil) }
+
+// StartLibs: a scan of only these libraries (nil = all of them). Asked while a scan runs, they are
+// scanned when it ends.
+func (sc *Scanner) StartLibs(refresh bool, ids []string) bool {
 	if !sc.run.TryLock() {
 		sc.mu.Lock()
-		sc.again = true
+		if ids == nil {
+			sc.againAll = true
+		} else {
+			if sc.againLibs == nil {
+				sc.againLibs = map[string]bool{}
+			}
+			for _, id := range ids {
+				sc.againLibs[id] = true
+			}
+		}
 		sc.mu.Unlock()
 		return false
 	}
+	sc.stop.Store(false)
 	sc.set(func(s *Status) { *s = Status{Running: true, Last: s.Last} })
 	go func() {
 		defer sc.run.Unlock()
 		for {
-			err := sc.scanAll(refresh)
+			err := sc.scanAll(refresh, ids)
 			sc.mu.Lock()
-			again := sc.again
-			sc.again = false
-			sc.mu.Unlock()
-			if !again {
-				sc.set(func(s *Status) {
-					s.Running, s.Current, s.Library, s.Last = false, "", "", time.Now().Unix()
-					if err != nil {
-						s.Error = err.Error()
-					}
-				})
+			stopped := sc.stop.Load()
+			more, next := sc.againAll, []string(nil)
+			if !more {
+				for id := range sc.againLibs {
+					next = append(next, id)
+				}
+				more = len(next) > 0
+			}
+			sc.againAll, sc.againLibs = false, nil
+			if stopped || !more {
+				sc.stop.Store(false)
+				sc.status = Status{Last: time.Now().Unix(), Added: sc.status.Added, Stopped: stopped}
+				if err != nil {
+					sc.status.Error = err.Error()
+				}
+				sc.mu.Unlock()
 				return
 			}
-			refresh = false
+			sc.mu.Unlock()
+			refresh, ids = false, next
 			sc.set(func(s *Status) { *s = Status{Running: true, Last: s.Last} })
 		}
 	}()
 	return true
 }
 
-func (sc *Scanner) scanAll(refresh bool) error {
+// Stop: end the running scan after the file it is on (what it found so far stays). false = none ran.
+func (sc *Scanner) Stop() bool {
+	sc.mu.Lock()
+	defer sc.mu.Unlock()
+	if !sc.status.Running {
+		return false
+	}
+	sc.stop.Store(true)
+	sc.status.Stop = true
+	sc.againAll, sc.againLibs = false, nil
+	return true
+}
+
+func (sc *Scanner) scanAll(refresh bool, ids []string) error {
 	if err := sc.Catalog.Load(sc.DataDir); err != nil {
 		log.Printf("catalog: %v (matching by file name only)", err)
 	}
@@ -133,7 +175,15 @@ func (sc *Scanner) scanAll(refresh bool) error {
 		if lib.ID == library.YouTubeLib { // not files: nothing to scan
 			continue
 		}
+		if ids != nil && !slices.Contains(ids, lib.ID) {
+			continue
+		}
+		if sc.stop.Load() {
+			break
+		}
+		t := time.Now()
 		sc.scanLib(lib, refresh)
+		log.Printf("scan: %s took %s", lib.Name, time.Since(t).Round(time.Second))
 	}
 	sc.buildGroups(libs)
 	sc.Store.Dirty()
@@ -148,15 +198,21 @@ type found struct {
 
 var reSample = regexp.MustCompile(`(?i)(^|[\s._-])sample([\s._-]|$)`)
 
-func walk(folders []string) []found {
+// walk lists the videos in the folders; dir is told each folder it opens and how many videos so far.
+// It stops (false) when stop says so.
+func walk(folders []string, stop func() bool, dir func(path string, found int)) ([]found, bool) {
 	var out []found
 	for _, root := range folders {
 		filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+			if stop() {
+				return filepath.SkipAll
+			}
 			if err != nil {
 				return nil // an unreadable folder: skip it, keep going
 			}
 			name := d.Name()
 			if d.IsDir() {
+				dir(p, len(out))
 				if p != root && (strings.HasPrefix(name, ".") || strings.HasPrefix(name, "$") ||
 					name == "System Volume Information" || name == "@eaDir") {
 					return filepath.SkipDir
@@ -186,8 +242,11 @@ func walk(folders []string) []found {
 			return nil
 		})
 	}
+	if stop() {
+		return nil, false
+	}
 	sort.Slice(out, func(i, j int) bool { return out[i].path < out[j].path })
-	return out
+	return out, true
 }
 
 // fingerprint: size + the first and last 64 KB -- unique in practice, and cheap over a network.
@@ -215,9 +274,14 @@ func fingerprint(path string, size int64) (string, error) {
 }
 
 func (sc *Scanner) scanLib(lib *library.Library, refresh bool) {
-	sc.set(func(s *Status) { s.Library = lib.Name; s.Current = "Looking for videos..." })
-	files := walk(lib.Folders)
-	sc.set(func(s *Status) { s.Total += len(files) })
+	sc.set(func(s *Status) { s.Library = lib.Name; s.Current = "Looking for videos..."; s.Found = 0 })
+	files, ok := walk(lib.Folders, sc.stop.Load, func(p string, n int) {
+		sc.set(func(s *Status) { s.Found, s.Folder = n, p })
+	})
+	sc.set(func(s *Status) { s.Total += len(files); s.Found, s.Folder = 0, "" })
+	if !ok {
+		return // stopped while listing: nothing is marked missing
+	}
 
 	// what we already know about, by path and by fingerprint
 	sc.Store.RLock()
@@ -231,7 +295,12 @@ func (sc *Scanner) scanLib(lib *library.Library, refresh bool) {
 	sc.Store.RUnlock()
 
 	seen := map[string]bool{}
+	stopped := false
 	for _, f := range files {
+		if sc.stop.Load() {
+			stopped = true
+			break
+		}
 		sc.set(func(s *Status) { s.Current = filepath.Base(f.path) })
 		it := byPath[f.path]
 		unchanged := it != nil && it.Size == f.size && it.MTime == f.mtime
@@ -297,11 +366,12 @@ func (sc *Scanner) scanLib(lib *library.Library, refresh bool) {
 		sc.set(func(s *Status) { s.Done++ })
 	}
 
-	// gone from disk: keep (a drive may just be unplugged) but mark it
+	// gone from disk: keep (a drive may just be unplugged) but mark it (not after a stopped scan:
+	// the files it didn't reach aren't gone)
 	now := time.Now().Unix()
 	sc.Store.Lock()
 	for _, it := range sc.Store.DB.Items {
-		if it.Lib == lib.ID && !seen[it.ID] && it.Missing == 0 {
+		if !stopped && it.Lib == lib.ID && !seen[it.ID] && it.Missing == 0 {
 			it.Missing = now
 		}
 	}

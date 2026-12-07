@@ -324,14 +324,21 @@ async function loadState() {
   $('#srvname').textContent = state.name;
   showAddr();
   const sc = state.scan;
-  $('#scanbtn').disabled = sc.running;
+  $('#scanbtn').textContent = sc.running ? (sc.stopping ? 'Stopping…' : 'Stop scan') : 'Scan for new videos';
+  $('#scanbtn').disabled = !!sc.stopping;
+  $('#scanbtn').title = sc.running ? 'Stop the scan (what it found so far stays)' : 'Look for new and changed videos in every library';
   $('#scanbar').hidden = !sc.running;
   if (sc.running) {
     $('#scanbar div').style.width = (sc.total ? 100 * sc.done / sc.total : 5) + '%';
-    $('#scanline').textContent = `Scanning ${sc.library || ''}: ${sc.done}/${sc.total}  ${sc.current || ''}`.slice(0, 90);
+    const listing = sc.folder != null && sc.folder !== '' || sc.current === 'Looking for videos...';
+    $('#scanline').textContent = (sc.stopping ? 'Stopping the scan…'
+      : listing ? `Scanning ${sc.library || ''}: looking for videos, ${sc.found || 0} found  ${sc.folder || ''}`
+      : `Scanning ${sc.library || ''}: ${sc.done}/${sc.total}  ${sc.current || ''}`).slice(0, 110);
+    $('#scanline').title = sc.folder || sc.current || '';
   } else {
     $('#scanline').textContent = sc.error ? 'Scan problem: ' + sc.error
-      : sc.last ? `Last scan ${new Date(sc.last * 1000).toLocaleTimeString()}` + (sc.added ? ` · ${sc.added} new` : '') : '';
+      : sc.last ? (sc.stopped ? 'Scan stopped ' : 'Last scan ') + new Date(sc.last * 1000).toLocaleTimeString() + (sc.added ? ` · ${sc.added} new` : '') : '';
+    $('#scanline').title = '';
   }
   renderLibs();
   renderUpdate();
@@ -411,9 +418,11 @@ function renderLibs() {
         <div class="grow"><div class="name">${esc(l.name)} <span class="pill">${typeName[l.type] || 'Mixed — choose a type'}</span></div>
           <div class="folders">${l.folders.map(esc).join('<br>')}</div></div>
         <span class="pill">${l.videos} videos${l.missing ? ` · ${l.missing} missing` : ''}</span>
+        <button class="small" data-scan="${l.id}" title="Look for new and changed videos in this library only">Scan</button>
         <button class="small" data-edit="${l.id}">Edit</button>
       </div>`).join('');
     box.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => libDialog(state.libraries.find(l => l.id === b.dataset.edit)));
+    box.querySelectorAll('[data-scan]').forEach(b => b.onclick = async () => { await api('POST', '/admin/api/scan?lib=' + encodeURIComponent(b.dataset.scan)); poll(); });
   }
   const tabs = $('#tabs');
   if (!curLib && state.libraries.length) curLib = state.libraries[0].id;
@@ -1323,7 +1332,10 @@ $('#quitbtn').onclick = async () => {
   try { await api('POST', '/admin/api/quit'); } catch (e) {}
   document.body.innerHTML = '<main><h2>Big Top has stopped.</h2><p class="hint">Start it again to keep watching.</p></main>';
 };
-$('#scanbtn').onclick = async () => { await api('POST', '/admin/api/scan'); poll(); };
+$('#scanbtn').onclick = async () => {
+  if (state.scan && state.scan.running) { await api('POST', '/admin/api/scan/stop'); await loadState(); return; }
+  await api('POST', '/admin/api/scan'); poll();
+};
 
 // ---------- the player ----------
 // Big Top converts the file to HLS (H.264 + AAC) from the time asked; a seek outside what's loaded

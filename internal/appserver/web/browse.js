@@ -39,14 +39,21 @@ async function loadState() {
   $('#status').innerHTML = st.join(' · ');
 
   const sc = state.scan || {};
-  $('#scanbtn').disabled = sc.running;
+  $('#scanbtn').textContent = sc.running ? (sc.stopping ? 'Stopping…' : 'Stop scan') : 'Scan for new videos';
+  $('#scanbtn').disabled = !!sc.stopping;
+  $('#scanbtn').title = sc.running ? 'Stop the scan (what it found so far stays)' : 'Look for new and changed videos in every library';
   $('#scanbar').hidden = !sc.running;
   if (sc.running) {
     $('#scanbar div').style.width = (sc.total ? 100 * sc.done / sc.total : 5) + '%';
-    $('#scanline').textContent = `Scanning ${sc.library || ''}: ${sc.done}/${sc.total}  ${sc.current || ''}`.slice(0, 90);
+    const listing = sc.folder != null && sc.folder !== '' || sc.current === 'Looking for videos...';
+    $('#scanline').textContent = (sc.stopping ? 'Stopping the scan…'
+      : listing ? `Scanning ${sc.library || ''}: looking for videos, ${sc.found || 0} found  ${sc.folder || ''}`
+      : `Scanning ${sc.library || ''}: ${sc.done}/${sc.total}  ${sc.current || ''}`).slice(0, 110);
+    $('#scanline').title = sc.folder || sc.current || '';
   } else {
     $('#scanline').textContent = sc.error ? 'Scan problem: ' + sc.error
-      : sc.last ? `Last scan ${new Date(sc.last * 1000).toLocaleTimeString()}` + (sc.added ? ` · ${sc.added} new` : '') : '';
+      : sc.last ? (sc.stopped ? 'Scan stopped ' : 'Last scan ') + new Date(sc.last * 1000).toLocaleTimeString() + (sc.added ? ` · ${sc.added} new` : '') : '';
+    $('#scanline').title = '';
   }
 
   const setup = $('#setup');
@@ -712,6 +719,7 @@ function settingsDialog() {
         <div class="grow"><div class="name">${esc(l.name)} <span class="pill">${libType(l.type)[1]} ${libType(l.type)[2]}</span></div>
           <div class="folders">${l.folders.map(esc).join('<br>')}</div></div>
         <span class="pill">${l.videos} videos${l.missing ? ` · ${l.missing} missing` : ''}</span>
+        <button class="small" data-scan="${l.id}" title="Look for new and changed videos in this library only">Scan</button>
         <button class="small" data-edit="${l.id}">Edit</button></div>`).join('') || '<div class="hint">No libraries yet.</div>'}</div>
     <p><button class="primary" id="saddlib">+ Add a library</button> <button id="srescan" title="Read every file's info again (keeps your edits)">Re-read all info</button></p>
 
@@ -730,6 +738,7 @@ function settingsDialog() {
     <div class="err" id="serr"></div>
     <div class="actions"><button id="sclose">Close</button><button class="primary" id="ssave">Save</button></div>`);
   document.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => libDialog(state.libraries.find(l => l.id === b.dataset.edit)));
+  document.querySelectorAll('[data-scan]').forEach(b => b.onclick = async () => { await api('POST', 'api/scan?lib=' + encodeURIComponent(b.dataset.scan)); close(); poll(); });
   $('#saddlib').onclick = () => libDialog(null);
   $('#srescan').onclick = async () => { await api('POST', 'api/scan?refresh=1'); close(); poll(); };
   $('#sinstall').onclick = async () => { await installDepth(); close(); };
@@ -744,7 +753,10 @@ function settingsDialog() {
 // ---------- wiring ----------
 // the tabbed settings (Big Top's own page): closing them comes back here
 $('#setbtn').onclick = () => { location.href = '/?admin&settings'; };
-$('#scanbtn').onclick = async () => { await api('POST', 'api/scan'); poll(); };
+$('#scanbtn').onclick = async () => {
+  if (state.scan && state.scan.running) { await api('POST', 'api/scan/stop'); await loadState(); return; }
+  await api('POST', 'api/scan'); poll();
+};
 
 let polling = false;
 async function poll() {

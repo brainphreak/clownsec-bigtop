@@ -237,11 +237,12 @@ func main() {
 		})
 	}
 
-	// look for new and changed files now and every half hour (unchanged files cost a stat each)
+	// look for new and changed files now and every 6 hours: listing a big library on a NAS takes
+	// minutes, and adding or editing a library (or its Scan button) scans that one right away
 	go func() {
 		for {
 			sc.Start(false)
-			time.Sleep(30 * time.Minute)
+			time.Sleep(6 * time.Hour)
 		}
 	}()
 	if !*noBrowser {

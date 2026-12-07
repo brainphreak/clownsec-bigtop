@@ -44,6 +44,7 @@ func (s *Server) adminRoutes(m *http.ServeMux) {
 	a("DELETE /admin/api/libraries/{id}", s.adDeleteLibrary)
 	a("GET /admin/api/browse", s.adBrowse)
 	a("POST /admin/api/scan", s.adScan)
+	a("POST /admin/api/scan/stop", s.adScanStop)
 	m.HandleFunc("GET /admin/api/libraries/{id}/items", s.adItems)
 	a("PUT /admin/api/items/{id}", s.adEditItem)
 	a("POST /admin/api/items/{id}/poster", s.adItemPoster)
@@ -375,7 +376,7 @@ func (s *Server) adAddLibrary(w http.ResponseWriter, r *http.Request) {
 	s.Store.DB.Libraries = append(s.Store.DB.Libraries, &library.Library{ID: id, Name: in.Name, Folders: in.Folders, Type: library.LibType(in.Type)})
 	s.Store.Unlock()
 	s.Store.Save()
-	s.Scanner.Start(false)
+	s.Scanner.StartLibs(false, []string{id})
 	writeJSON(w, map[string]string{"id": id})
 }
 
@@ -400,7 +401,7 @@ func (s *Server) adEditLibrary(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.Store.Save()
-	s.Scanner.Start(false)
+	s.Scanner.StartLibs(false, []string{l.ID})
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -561,9 +562,18 @@ func (s *Server) AutoMeasure(wait time.Duration) {
 		map[bool]string{true: "Fast", false: "Best quality"}[s.Media.FastMoflex()])
 }
 
+// adScan: ?lib=<id> scans that library only; ?refresh=1 reads every file's info again.
 func (s *Server) adScan(w http.ResponseWriter, r *http.Request) {
-	started := s.Scanner.Start(r.URL.Query().Get("refresh") == "1")
+	var ids []string
+	if id := r.URL.Query().Get("lib"); id != "" {
+		ids = []string{id}
+	}
+	started := s.Scanner.StartLibs(r.URL.Query().Get("refresh") == "1", ids)
 	writeJSON(w, map[string]bool{"started": started})
+}
+
+func (s *Server) adScanStop(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, map[string]bool{"stopping": s.Scanner.Stop()})
 }
 
 // everything in a library, for the page's grid and edit form

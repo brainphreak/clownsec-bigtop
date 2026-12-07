@@ -32,6 +32,7 @@ func (s *Server) libraryRoutes(m *http.ServeMux) {
 	m.HandleFunc("GET /api/libraries/{id}/items", gzipped(s.libItems))
 	m.HandleFunc("GET /api/browse", s.browse)
 	m.HandleFunc("POST /api/scan", s.scanNow)
+	m.HandleFunc("POST /api/scan/stop", s.scanStop)
 	m.HandleFunc("GET /api/items/{id}", s.itemInfo)
 	m.HandleFunc("PUT /api/items/{id}", s.editItem)
 	m.HandleFunc("GET /api/items/{id}/poster", s.itemPoster)
@@ -150,7 +151,7 @@ func (s *Server) addLibrary(w http.ResponseWriter, r *http.Request) {
 	s.Store.DB.Libraries = append(s.Store.DB.Libraries, &library.Library{ID: id, Name: in.Name, Folders: in.Folders, Type: library.LibType(in.Type)})
 	s.Store.Unlock()
 	s.Store.Save()
-	s.Scanner.Start(false)
+	s.Scanner.StartLibs(false, []string{id})
 	writeJSON(w, map[string]string{"id": id})
 }
 
@@ -175,7 +176,7 @@ func (s *Server) editLibrary(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.Store.Save()
-	s.Scanner.Start(false)
+	s.Scanner.StartLibs(false, []string{l.ID})
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -205,8 +206,17 @@ func (s *Server) deleteLibrary(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// scanNow: ?lib=<id> scans that library only; ?refresh=1 reads every file's info again.
 func (s *Server) scanNow(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, map[string]bool{"started": s.Scanner.Start(r.URL.Query().Get("refresh") == "1")})
+	var ids []string
+	if id := r.URL.Query().Get("lib"); id != "" {
+		ids = []string{id}
+	}
+	writeJSON(w, map[string]bool{"started": s.Scanner.StartLibs(r.URL.Query().Get("refresh") == "1", ids)})
+}
+
+func (s *Server) scanStop(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, map[string]bool{"stopping": s.Scanner.Stop()})
 }
 
 // A folder picker for the page: the folders inside path ("" = the drives / top level).
