@@ -261,9 +261,9 @@ Changing a library's type reads its files again on the next scan (started straig
   decide anything (except that a subtitle file must sit next to its video).
 - Skipped: hidden folders (`.something`), `$RECYCLE.BIN`, `System Volume Information`, `@eaDir`,
   macOS `._` files, and release `sample` clips under 300 MB.
-- Big Top **scans on start, every 6 hours, and when you press Scan for new videos.** Adding or
-  editing a library scans just that library, and each library has its own Scan button in Settings.
-  A running scan can be stopped (Stop scan); what it found so far stays. Unchanged files cost
+- Big Top **scans on start and every 6 hours.** Adding or editing a library scans just that
+  library; Settings > Libraries has a Scan button by each library and Scan all libraries. While a
+  scan runs the top of the page shows it, with Stop scan (what it found so far stays). Unchanged files cost
   almost nothing to rescan -- the time goes into listing the folders (minutes for a big NAS).
 - **Moved or renamed files keep their info and watch history** — a file is recognised by its size
   and a fingerprint of its first and last 64 KB, not by its name.

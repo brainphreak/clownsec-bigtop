@@ -39,9 +39,10 @@ async function loadState() {
   $('#status').innerHTML = st.join(' · ');
 
   const sc = state.scan || {};
-  $('#scanbtn').textContent = sc.running ? (sc.stopping ? 'Stopping…' : 'Stop scan') : 'Scan for new videos';
+  // scanning lives in Settings > Libraries; the header only shows a scan while it runs (and Stop)
+  $('#scanbtn').hidden = !sc.running;
+  $('#scanbtn').textContent = sc.stopping ? 'Stopping…' : 'Stop scan';
   $('#scanbtn').disabled = !!sc.stopping;
-  $('#scanbtn').title = sc.running ? 'Stop the scan (what it found so far stays)' : 'Look for new and changed videos in every library';
   $('#scanbar').hidden = !sc.running;
   if (sc.running) {
     $('#scanbar div').style.width = (sc.total ? 100 * sc.done / sc.total : 5) + '%';
@@ -51,8 +52,7 @@ async function loadState() {
       : `Scanning ${sc.library || ''}: ${sc.done}/${sc.total}  ${sc.current || ''}`).slice(0, 110);
     $('#scanline').title = sc.folder || sc.current || '';
   } else {
-    $('#scanline').textContent = sc.error ? 'Scan problem: ' + sc.error
-      : sc.last ? (sc.stopped ? 'Scan stopped ' : 'Last scan ') + new Date(sc.last * 1000).toLocaleTimeString() + (sc.added ? ` · ${sc.added} new` : '') : '';
+    $('#scanline').textContent = sc.error ? 'Scan problem: ' + sc.error : '';
     $('#scanline').title = '';
   }
 
@@ -92,7 +92,7 @@ function renderTabs() {
       <span class="hint" style="color:inherit;opacity:.7">${l.videos}</span></button>`).join('') +
     `<button data-lib="${MIRROR}" class="mirror ${curLib === MIRROR ? 'on' : ''}">🖥 Mirror this computer</button>`;
   $('#ytbox').hidden = curLib !== YT;
-  $('#tabs').querySelectorAll('button').forEach(b => b.onclick = () => {
+  $('#tabs').querySelectorAll('button[data-lib]').forEach(b => b.onclick = () => {
     curLib = b.dataset.lib; localStorage.setItem('d3.lib', curLib); renderTabs(); loadLib();
   });
   $('#browseArea').hidden = curLib === MIRROR;
@@ -753,10 +753,7 @@ function settingsDialog() {
 // ---------- wiring ----------
 // the tabbed settings (Big Top's own page): closing them comes back here
 $('#setbtn').onclick = () => { location.href = '/?admin&settings'; };
-$('#scanbtn').onclick = async () => {
-  if (state.scan && state.scan.running) { await api('POST', 'api/scan/stop'); await loadState(); return; }
-  await api('POST', 'api/scan'); poll();
-};
+$('#scanbtn').onclick = async () => { await api('POST', 'api/scan/stop'); await loadState(); };
 
 let polling = false;
 async function poll() {

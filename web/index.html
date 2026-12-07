@@ -24,6 +24,8 @@ header { display: flex; align-items: center; gap: 14px; padding: 14px 22px; back
 .logo i { color: var(--accent2); font-style: normal; }
 .pill { font-size: 12px; padding: 3px 9px; border-radius: 99px; background: var(--panel2); color: var(--dim); border: 1px solid var(--line); }
 .grow { flex: 1; }
+/* the scan line takes what room is left and cuts itself short (…), never pushing the buttons down */
+#scanline { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: right; }
 main { max-width: 1280px; margin: 0 auto; padding: 18px 22px 60px; }
 h2 { font-size: 16px; margin: 26px 0 10px; color: var(--dim); text-transform: uppercase; letter-spacing: 1px; }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; }
@@ -203,7 +205,7 @@ body.viewer .admin { display: none !important; }   /* an inline display:flex wou
   <span class="pill admin" id="addr"></span>
   <div class="grow"></div>
   <span class="status admin" id="scanline"></span>
-  <button id="scanbtn" class="admin">Scan for new videos</button>
+  <button id="scanbtn" class="admin" hidden title="Stop the scan (what it found so far stays)">Stop scan</button>
   <button id="setbtn" class="admin">⚙ Settings</button>
   <button id="quitbtn" class="admin" title="Stop Big Top">Quit</button>
 </header>
@@ -324,9 +326,10 @@ async function loadState() {
   $('#srvname').textContent = state.name;
   showAddr();
   const sc = state.scan;
-  $('#scanbtn').textContent = sc.running ? (sc.stopping ? 'Stopping…' : 'Stop scan') : 'Scan for new videos';
+  // scanning lives in Settings > Libraries; the header only shows a scan while it runs (and Stop)
+  $('#scanbtn').hidden = !sc.running;
+  $('#scanbtn').textContent = sc.stopping ? 'Stopping…' : 'Stop scan';
   $('#scanbtn').disabled = !!sc.stopping;
-  $('#scanbtn').title = sc.running ? 'Stop the scan (what it found so far stays)' : 'Look for new and changed videos in every library';
   $('#scanbar').hidden = !sc.running;
   if (sc.running) {
     $('#scanbar div').style.width = (sc.total ? 100 * sc.done / sc.total : 5) + '%';
@@ -336,9 +339,13 @@ async function loadState() {
       : `Scanning ${sc.library || ''}: ${sc.done}/${sc.total}  ${sc.current || ''}`).slice(0, 110);
     $('#scanline').title = sc.folder || sc.current || '';
   } else {
-    $('#scanline').textContent = sc.error ? 'Scan problem: ' + sc.error
-      : sc.last ? (sc.stopped ? 'Scan stopped ' : 'Last scan ') + new Date(sc.last * 1000).toLocaleTimeString() + (sc.added ? ` · ${sc.added} new` : '') : '';
+    $('#scanline').textContent = sc.error ? 'Scan problem: ' + sc.error : '';
     $('#scanline').title = '';
+  }
+  if ($('#libscanst')) {
+    $('#scanall').disabled = sc.running;
+    $('#libscanst').textContent = sc.running ? 'Scanning…'
+      : sc.last ? (sc.stopped ? 'Scan stopped ' : 'Last scan ') + new Date(sc.last * 1000).toLocaleString() + (sc.added ? ` · ${sc.added} new` : '') : '';
   }
   renderLibs();
   renderUpdate();
@@ -427,7 +434,7 @@ function renderLibs() {
   const tabs = $('#tabs');
   if (!curLib && state.libraries.length) curLib = state.libraries[0].id;
   tabs.innerHTML = state.libraries.map(l => `<button data-lib="${l.id}" class="${l.id === curLib ? 'on' : ''}">${esc(l.name)}</button>`).join('');
-  tabs.querySelectorAll('button').forEach(b => b.onclick = () => { curLib = b.dataset.lib; renderLibs(); loadLib(); });
+  tabs.querySelectorAll('button[data-lib]').forEach(b => b.onclick = () => { curLib = b.dataset.lib; renderLibs(); loadLib(); });
 }
 
 async function loadLib() {
@@ -1007,7 +1014,10 @@ function setPanes() {
         <div class="hint" style="margin-bottom:10px">Each library is one or more folders of videos of one kind. The 3DS, the
           browser and the phone apps list them by name.</div>
         <div class="libs" id="libs"></div>
-        <p style="margin:12px 0 0"><button class="primary" id="addlib2">+ Add a library</button></p></div>`,
+        <p style="margin:12px 0 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="primary" id="addlib2">+ Add a library</button>
+          <button id="scanall" title="Look for new and changed videos in every library (Big Top also does this when it starts and every 6 hours)">Scan all libraries</button>
+          <span class="status" id="libscanst"></span></p>
+        <div class="hint" style="margin-top:8px">A new or edited library is scanned by itself right away; <b>Scan</b> by a library looks again in just that one.</div></div>`,
     general: `
       <div class="sec"><h4>This server</h4>
         <div style="max-width:420px">${field('sname', 'Server name (what the 3DS and the apps list)', st.name)}</div></div>
@@ -1122,6 +1132,8 @@ function settingsDialog(tab) {
   if (!setdlg.open) setdlg.showModal();
   renderLibs();
   $('#addlib2').onclick = () => libDialog(null);
+  $('#scanall').onclick = async () => { await api('POST', '/admin/api/scan'); poll(); };
+  loadState();
   $('#xclose').onclick = $('#xcancel').onclick = setClose;
   $('#updcheck').onclick = async () => {
     $('#updres').textContent = 'checking…';
@@ -1332,10 +1344,7 @@ $('#quitbtn').onclick = async () => {
   try { await api('POST', '/admin/api/quit'); } catch (e) {}
   document.body.innerHTML = '<main><h2>Big Top has stopped.</h2><p class="hint">Start it again to keep watching.</p></main>';
 };
-$('#scanbtn').onclick = async () => {
-  if (state.scan && state.scan.running) { await api('POST', '/admin/api/scan/stop'); await loadState(); return; }
-  await api('POST', '/admin/api/scan'); poll();
-};
+$('#scanbtn').onclick = async () => { await api('POST', '/admin/api/scan/stop'); await loadState(); };
 
 // ---------- the player ----------
 // Big Top converts the file to HLS (H.264 + AAC) from the time asked; a seek outside what's loaded
