@@ -7,8 +7,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -135,7 +137,7 @@ func (t *Tool) Transcode3D(ctx context.Context, j Job, moflex bool, q int, newCo
 		}
 		ea = append(ea, liveOut(j)...)
 		if j.Live == nil { // (live: never -- it buffers to find the shorter stream, and live never ends)
-			ea = append(ea, "-shortest")
+			ea = append(ea, Shortest(enc)...)
 		}
 		ea = append(ea, "-mo_live", "1", "-f", "moflex", "pipe:1")
 		cmdEnv = append(os.Environ(), moflexEnv...)
@@ -168,8 +170,10 @@ func (t *Tool) Transcode3D(ctx context.Context, j Job, moflex bool, q int, newCo
 		}
 		if j.Live == nil {
 			// (live: no -shortest -- it buffers up to 10 s to find the shorter stream, and a live
-			// stream never ends: Game mode's 3D started 10 s late, a 15-a-second cap never started)
-			ea = append(ea, "-shortest")
+			// stream never ends: Game mode's 3D started 10 s late, a 15-a-second cap never started).
+			// Its buffer cut to half a second (Shortest): with 10 s the picture coming through the
+			// pipe left the encoder in bursts seconds apart, and the 3DS froze between them.
+			ea = append(ea, Shortest(enc)...)
 		}
 		ea = append(ea, "-f", "mpegts", "-muxdelay", "0", "-muxpreload", "0", "pipe:1")
 	}
@@ -177,7 +181,8 @@ func (t *Tool) Transcode3D(ctx context.Context, j Job, moflex bool, q int, newCo
 	hideWindow(ec)
 	playbackPriority(ec)
 	ec.Env = cmdEnv
-	ec.Stdout = w
+	gw := &gapWriter{w: w}
+	ec.Stdout = gw
 	var encErr bytes.Buffer
 	ec.Stderr = &limited{&encErr, 4096}
 	ein, err := ec.StdinPipe()
@@ -213,13 +218,14 @@ func (t *Tool) Transcode3D(ctx context.Context, j Job, moflex bool, q int, newCo
 
 	// 2. convert, frame by frame, between the two
 	convErr := make(chan error, 1)
+	t0, frames := time.Now(), 0
 	if j.Live != nil {
 		go liveConvert(src, ein, conv, fw*fh*3, num, den, cancel, convErr)
 	} else {
 		go func() {
 			defer ein.Close()
 			// depth of the next frames while this one's eyes are drawn (pipe3d.go)
-			err := convertFrames(ctx, dout, conv, fw*fh*3, sbsW*sbsH*3, func(b []byte) error { _, err := ein.Write(b); return err })
+			err := convertFrames(ctx, dout, conv, fw*fh*3, sbsW*sbsH*3, func(b []byte) error { frames++; _, err := ein.Write(b); return err })
 			if err != nil {
 				cancel()
 			}
@@ -230,6 +236,13 @@ func (t *Tool) Transcode3D(ctx context.Context, j Job, moflex bool, q int, newCo
 	cancel()
 	dec.Wait()
 	cerr := <-convErr
+	if j.Live == nil && frames > 0 {
+		// how it went: a 3DS that froze shows here as a long pause (the encoder had nothing to send)
+		el := time.Since(t0)
+		secs := float64(frames) * float64(den) / float64(num)
+		log.Printf("2D-to-3D stream %s: %.0f s of video in %.0f s (%.2fx real time), %d kB sent, longest pause %.1f s at %.0f s",
+			filepath.Base(j.Path), secs, el.Seconds(), secs/max(el.Seconds(), 0.001), gw.n/1000, gw.maxGap.Seconds(), gw.maxAt.Sub(t0).Seconds())
+	}
 	if ctx.Err() != nil && cerr == nil && eerr != nil && encErr.Len() == 0 {
 		return nil // stopped on purpose
 	}
@@ -344,4 +357,26 @@ func liveConvert(dout io.Reader, ein io.WriteCloser, conv Converter3D, size, num
 			written++
 		}
 	}
+}
+
+// gapWriter passes a stream on and keeps its longest pause: the time between one write's end and
+// the next one's start, when the encoder had nothing to send (a 3DS reading slowly makes a write
+// take longer, not a pause).
+type gapWriter struct {
+	w      io.Writer
+	n      int64
+	last   time.Time
+	maxGap time.Duration
+	maxAt  time.Time
+}
+
+func (g *gapWriter) Write(p []byte) (int, error) {
+	now := time.Now()
+	if !g.last.IsZero() && now.Sub(g.last) > g.maxGap {
+		g.maxGap, g.maxAt = now.Sub(g.last), g.last
+	}
+	n, err := g.w.Write(p)
+	g.n += int64(n)
+	g.last = time.Now()
+	return n, err
 }
