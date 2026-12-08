@@ -1005,7 +1005,7 @@ function setPanes() {
   const st = state, ff = st.ffmpeg || {};
   const tests = st.depth3dTests || [], models = st.depth3dModels || [];
   const x = v => v ? v.toFixed(2) + '×' : '—';
-  const speed3 = t => { const r = tests.find(z => z.tier === t); return r ? ` — Old ${x(r.old)}, New ${x(r.new)}` : ''; };
+  const speed3 = t => { const r = tests.find(z => z.tier === t); return !r ? '' : !r.old && !r.new && r.fps < 12 ? ` — too slow here (depth ${r.fps.toFixed(1)} fps, needs 12)` : ` — Old ${x(r.old)}, New ${x(r.new)}`; };
   const opt = (v, l, cur) => `<option value="${v}" ${cur === v ? 'selected' : ''}>${esc(l)}</option>`;
   const webTier = st.depth3dWeb || st.depth3d, webEye = st.depth3dWebEye || 1080;
   return {
@@ -1229,7 +1229,7 @@ async function setupWizard() {
   const W = { step: 'welcome', speed: null, err: '' };
   const finish = async () => { try { await api('POST', '/admin/api/setup/done'); } catch {} close(); refresh(); };
   const bar = pct => `<div class="bar" style="margin:10px 0"><div style="width:${Math.max(2, Math.min(100, pct))}%"></div></div>`;
-  const tierName = t => t === 0 || t === 'midas' ? 'MiDaS (light)' : `depth size ${t}`;
+  const tierName = t => t === 0 || t === 'midas' ? 'MiDaS (light)' : +t > 10000 ? `Distill-Any-Depth Large ${t - 10000}` : `Distill-Any-Depth Small ${t}`;
   const x = v => v ? `${v.toFixed(2)}× real time` : 'not run';
   async function show() {
     const d = await api('GET', '/admin/api/depth3d').catch(() => null);
@@ -1265,8 +1265,9 @@ async function setupWizard() {
       if (!p.state && !p.error && p.installed) { W.step = 'test'; await api('POST', '/admin/api/depth3d/test').catch(e => W.err = e.message); return show(); }
     } else if (W.step === 'test') {
       const t = d.test || {};
-      const rows = (t.results || []).map(r => `<li>${esc(tierName(r.tier))}: depth ${r.fps.toFixed(0)} fps${r.device ? ' on ' + esc(r.device) : ''};
-          Old 3DS stream ${x(r.old)}, New 3DS stream ${x(r.new)}${r.error ? ' -- ' + esc(r.error) : ''}</li>`).join('');
+      const rows = (t.results || []).map(r => `<li>${esc(tierName(r.tier))}: depth ${r.fps.toFixed(r.fps < 12 ? 1 : 0)} fps${r.device ? ' on ' + esc(r.device) : ''};
+          ${!r.error && !r.old && !r.new && r.fps < 12 ? 'too slow for a 3DS stream (it needs at least 12), so the streams were skipped'
+            : `Old 3DS stream ${x(r.old)}, New 3DS stream ${x(r.new)}`}${r.error ? ' -- ' + esc(r.error) : ''}</li>`).join('');
       const wrows = (t.web || []).map(w => `<li>Browser stream with ${esc(tierName(w.tier))}: ${x(w.speed)}</li>`).join('');
       if (t.running) {
         body = `<p>Testing 2D to 3D: ${esc(t.step || '')}…</p>${bar(30 + 12 * ((t.results || []).length + (t.web || []).length))}<ul>${rows}${wrows}</ul>`;
