@@ -553,6 +553,7 @@ func (m *Manager) runPlain(ctx context.Context, s *Session, src Source, opt Opti
 	a = append(a, enc.Args(s.Kbps, gop(s, s.Live), s.Live)...)
 	a = append(a, s.outArgs()...)
 	cmd := exec.CommandContext(ctx, ff, a...)
+	media.Watched(cmd)
 	s.outTo(cmd)
 	var errb bytes.Buffer
 	cmd.Stderr = &errb
@@ -595,6 +596,7 @@ func (m *Manager) runRGBD(ctx context.Context, s *Session, src Source, opt Optio
 	da = append(da, "-map", vmap, "-vf", videoChain(src, s), "-an", "-sn", "-dn",
 		"-f", "rawvideo", "-pix_fmt", "yuv420p", "pipe:1")
 	dec := exec.CommandContext(ctx, ff, da...)
+	media.Watched(dec)
 	var decErr bytes.Buffer
 	dec.Stderr = &decErr
 	dout, err := dec.StdoutPipe()
@@ -623,6 +625,7 @@ func (m *Manager) runRGBD(ctx context.Context, s *Session, src Source, opt Optio
 	ea = append(ea, enc.Args(s.Kbps, gop(s, s.Live), s.Live)...)
 	ea = append(ea, s.outArgs()...)
 	encCmd := exec.CommandContext(ctx, ff, ea...)
+	media.Watched(encCmd)
 	s.outTo(encCmd)
 	var encErr bytes.Buffer
 	encCmd.Stderr = &encErr

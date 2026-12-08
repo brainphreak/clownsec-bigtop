@@ -8,6 +8,8 @@ import (
 	"runtime"
 	"sync"
 	"time"
+
+	"github.com/brainphreak/clownsec-bigtop/internal/media"
 )
 
 // Encoder: the H.264 encoder the streams use -- the graphics chip's when this computer has one that
@@ -41,6 +43,7 @@ func PickEncoder(ffmpeg string) Encoder {
 			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 			cmd := exec.CommandContext(ctx, ffmpeg, "-hide_banner", "-v", "error", "-f", "lavfi", "-i",
 				"color=c=gray:s=1280x720:r=30:d=0.5", "-c:v", c, "-pix_fmt", "yuv420p", "-f", "null", "-")
+			media.Hide(cmd)
 			out, err := cmd.CombinedOutput()
 			cancel()
 			if err == nil {

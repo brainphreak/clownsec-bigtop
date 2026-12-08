@@ -292,6 +292,7 @@ func (j *Jobs) convert(ctx context.Context, x *Job) error {
 	da = append(da, "-map", fmt.Sprintf("0:%d", md.Video), "-vf", chain, "-an", "-sn", "-dn",
 		"-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1")
 	dec := exec.CommandContext(ctx, ff, da...)
+	media.Watched(dec)
 	var decErr bytes.Buffer
 	dec.Stderr = &decErr
 	dout, err := dec.StdoutPipe()
@@ -322,6 +323,7 @@ func (j *Jobs) convert(ctx context.Context, x *Job) error {
 	ea = append(ea, "-metadata", "title="+x.Name+" (3D)", "-metadata:s:v:0", "stereo_mode=left_right",
 		"-movflags", "+faststart", "-f", "mp4", part)
 	encCmd := exec.CommandContext(ctx, ff, ea...)
+	media.Watched(encCmd)
 	var encErr bytes.Buffer
 	encCmd.Stderr = &encErr
 	ein, err := encCmd.StdinPipe()

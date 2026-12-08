@@ -130,6 +130,7 @@ func (m *Manager) runBakedFile(ctx context.Context, s *Session, src Source, opt 
 	a = append(a, enc.Args(s.Kbps, gop(s, false), false)...)
 	a = append(a, hlsArgs(s.Dir, false)...)
 	cmd := exec.CommandContext(ctx, ff, a...)
+	media.Watched(cmd)
 	var errb bytes.Buffer
 	cmd.Stderr = &errb
 	log.Printf("stream %s: baked %s from %s, %dx%d, %s %d kb/s", s.ID, opt.Bake, opt.Layout, s.W, s.H, enc.Name, s.Kbps)
@@ -173,6 +174,7 @@ func (m *Manager) runBaked3D(ctx context.Context, s *Session, src Source, opt Op
 	da = append(da, "-map", vmap, "-vf", chain, "-an", "-sn", "-dn",
 		"-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1")
 	dec := exec.CommandContext(ctx, ff, da...)
+	media.Watched(dec)
 	var decErr bytes.Buffer
 	dec.Stderr = &decErr
 	dout, err := dec.StdoutPipe()
@@ -204,6 +206,7 @@ func (m *Manager) runBaked3D(ctx context.Context, s *Session, src Source, opt Op
 	ea = append(ea, enc.Args(s.Kbps, gop(s, s.Live), s.Live)...)
 	ea = append(ea, s.outArgs()...)
 	encCmd := exec.CommandContext(ctx, ff, ea...)
+	media.Watched(encCmd)
 	s.outTo(encCmd)
 	var encErr bytes.Buffer
 	encCmd.Stderr = &encErr

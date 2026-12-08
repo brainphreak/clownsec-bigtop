@@ -621,7 +621,9 @@ func (s *Server) frame(w http.ResponseWriter, r *http.Request) {
 	if len(segs) > 1 { // the newest may still be being written
 		seg = segs[len(segs)-2]
 	}
-	out, err := exec.CommandContext(r.Context(), ff, "-v", "error", "-i", seg, "-frames:v", "1", "-f", "image2", "-c:v", "png", "pipe:1").Output()
+	thumb := exec.CommandContext(r.Context(), ff, "-v", "error", "-i", seg, "-frames:v", "1", "-f", "image2", "-c:v", "png", "pipe:1")
+	media.Hide(thumb)
+	out, err := thumb.Output()
 	if err != nil {
 		fail(w, 500, err)
 		return
