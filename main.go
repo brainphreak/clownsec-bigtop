@@ -8,6 +8,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/brainphreak/clownsec-bigtop/internal/glasses"
 	"log"
 	"net"
 	"net/http"
@@ -94,6 +95,7 @@ func main() {
 	media.Remote = yt
 	app.YouTube = &youtube.Lib{Tools: yt, Store: store, Posters: posters}
 	srv.YouTube = app.YouTube
+	app.Glasses = glasses.New(dir) // VITURE glasses' head tracking, for the VR page
 	app.LiveTiers = srv.AppTiers
 	app.AppPick = srv.AppPick
 	app.MirrorSound = srv.MirrorSound

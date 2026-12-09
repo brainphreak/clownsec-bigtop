@@ -7,7 +7,7 @@
 const LW = 1600, LH = 1000;
 const LIB = {
   hw: 0.62, hh: 0.62 * LH / LW, pose: null, tex: null, key: '',
-  base0: () => M.of(xr.stage, M.T(0, -0.1, -1.25), M.RX(-0.12)),
+  base0: () => M.of(xr.stage, M.T(0, -0.1 * xr.pk, -1.25 * xr.pk), M.RX(-0.12)),
   shown: () => xr.lib,
   at: (u, v) => {
     const px = u * LW, py = v * LH;

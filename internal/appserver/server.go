@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/brainphreak/clownsec-bigtop/internal/glasses"
 	"io"
 	"log"
 	"net/http"
@@ -48,6 +49,8 @@ type Server struct {
 	MirrorSound func() []string
 	// YouTube: videos from YouTube in the library (youtube.go)
 	YouTube *youtube.Lib
+	// Glasses: VITURE glasses plugged into this computer (their head tracking, for the VR page)
+	Glasses *glasses.Manager
 
 	clientMu sync.Mutex
 	clients  map[string]*clientPlay // a phone's latest stream (one each)
@@ -135,6 +138,7 @@ func (s *Server) Handler() http.Handler {
 	s.libraryRoutes(mux)
 	s.youtubeRoutes(mux)
 	s.partyRoutes(mux)
+	s.glassesRoutes(mux)
 	return logged(mux)
 }
 

@@ -33,6 +33,7 @@ const xr = {
   bg: ls.get('xr.bg', 'dark'), menu: null,
   ui: true, uiAt: 0, hits: new Map(), btnPrev: new Map(), lastSeek: 0,
   lib: false,                  // the library panel is open (vrlib.js)
+  pk: 1,                       // panels this many times farther (same place in view, smaller: glasses see less than a headset)
 };
 // the panels the pointers work (the controls here; the library in vrlib.js): each
 // {hw, hh (half size, metres), base0() (where it is unless carried), pose (carried there), shown(),
@@ -469,7 +470,8 @@ const BAR = { x: 40, y: 96, w: PW - 80, h: 26 };
 
 function clampN(v, a, b) { return Math.min(b, Math.max(a, v)); }
 function setConv(v) { P.conv = clampN(v, 0, 1); byId('pConv').value = P.conv; ls.set('conv', P.conv); sendLook(); }
-function saveScreen() { ls.set('xr.dist', xr.dist); ls.set('xr.size', xr.size); ls.set('xr.curved', xr.curved); }
+// (glasses keep their own: see less than a headset, so the screen is smaller there)
+function saveScreen() { const k = xr.session && xr.session.glasses ? 'gl.' : 'xr.'; ls.set(k + 'dist', xr.dist); ls.set(k + 'size', xr.size); ls.set('xr.curved', xr.curved); }
 
 // the video's type, as the page's Source menu (its change handler restarts the stream as needed)
 const SRCS = [['conv', '2D → 3D'], ['2d', '2D'], ['fsbs', 'Full SBS'], ['hsbs', 'Half SBS'], ['fou', 'Full OU'], ['hou', 'Half OU']];
@@ -618,7 +620,7 @@ function panelAt(u, v) {
 // ---------------------------------------------------------------- the scene
 const CTRL = {
   hw: PANEL.hw, hh: PANEL.hh, pose: null, tex: R.panelTex,
-  base0: () => M.of(xr.stage, M.T(0, PANEL.y, PANEL.z), M.RX(PANEL.tilt)),
+  base0: () => M.of(xr.stage, M.T(0, PANEL.y * xr.pk, PANEL.z * xr.pk), M.RX(PANEL.tilt)),
   shown: () => xr.ui && !xr.lib, at: panelAt, draw: drawPanel,
 };
 PANELS.push(CTRL);
