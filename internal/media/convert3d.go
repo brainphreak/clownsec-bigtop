@@ -118,7 +118,9 @@ func (t *Tool) Transcode3D(ctx context.Context, j Job, moflex bool, q int, newCo
 			aOff = []string{"-itsoffset", fmt.Sprintf("%.6f", nx.aIts)}
 		}
 		ein0, _, asel := srcIn(ja, 1, false, true, audio)
-		ein0 = append(aOff, ein0...)
+		if len(ein0) > 0 {
+			ein0 = append(aOff, ein0...)
+		}
 		if !(j.Live != nil && j.Game) {
 			ein0 = plainClock(ein0) // the pictures come through the pipe timed from 0: the sound too
 		}

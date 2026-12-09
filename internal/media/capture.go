@@ -87,6 +87,12 @@ func srcIn(j Job, base int, video, sound bool, audio int) (args []string, v, a s
 		}
 		return
 	}
+	if !video && library.IsRemote(j.Path) && Remote != nil { // only its sound: a remote video sends that alone
+		if sound && audio >= 0 {
+			args, a = Remote.SoundInput(j.Path, j.StartMs), fmt.Sprintf("%d:a:0", base)
+		}
+		return
+	}
 	args = append(args, InputArgs(j.Path, j.StartMs)...)
 	v = fmt.Sprintf("%d:%d", base, j.Media.Video)
 	if sound && audio >= 0 {

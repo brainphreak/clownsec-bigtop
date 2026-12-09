@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/brainphreak/clownsec-bigtop/internal/library"
@@ -22,7 +23,7 @@ import (
 //	               a time: one long request is held to about playing speed, short ones come at full
 //	               speed (yt-dlp does the same)
 //	/v/{id}?t=s    picture and sound together from s seconds, as one stream (NUT): what every
-//	               player's FFmpeg opens, like a file
+//	               player's FFmpeg opens, like a file (&only=a: the sound alone)
 
 const chunk = 10 << 20
 
@@ -48,6 +49,14 @@ func (t *Tools) feed() (string, error) {
 		return "", errors.New("can't start the YouTube feed")
 	}
 	return t.feedAddr, nil
+}
+
+// SoundInput: the same, with only its sound (stream 0) -- for an encoder that takes its picture
+// from elsewhere (2D to 3D): it doesn't fetch the picture a second time, and the picture's
+// fetching can't hold up its sound.
+func (t *Tools) SoundInput(path string, startMs int64) []string {
+	addr, _ := t.feed()
+	return []string{"-f", "nut", "-i", fmt.Sprintf("http://%s/v/%s?t=%.3f&only=a", addr, idOf(path), float64(startMs)/1000)}
 }
 
 // Input: FFmpeg's input options for a YouTube item from startMs.
@@ -130,13 +139,50 @@ func (t *Tools) serveRange(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodHead {
 		return
 	}
+	// fetched ahead of the reader, in its own goroutine: the next 10 MB is asked for while the last
+	// is still being read, so no gap opens where one request ends and the next begins (one at a
+	// time, the reader waited out each request's start -- every ~55 s at YouTube's usual bitrate)
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	ahead := make(chan []byte, aheadPieces)
+	go func() {
+		defer close(ahead)
+		t.fetchAll(ctx, id, s, pick, start, end, func(b []byte) error {
+			select {
+			case ahead <- b:
+				return nil
+			case <-ctx.Done():
+				return errClient
+			}
+		})
+	}()
+	for b := range ahead {
+		if _, err := w.Write(b); err != nil {
+			return
+		}
+	}
+}
+
+// aheadPieces: how far the fetch may run ahead of the reader, in 64 KB pieces (16 MB)
+const aheadPieces = 256
+
+// idle: a request that sends nothing for this long is given up and asked again from where it
+// stopped (YouTube can leave a request open and send nothing: a stream sat for minutes)
+const idle = 8 * time.Second
+
+// fetchAll: bytes start..end of the stream pick chooses, 10 MB requests one after another, to emit
+func (t *Tools) fetchAll(ctx context.Context, id string, s *streams, pick func(*streams) format,
+	start, end int64, emit func([]byte) error) {
+	f := pick(s)
 	off, fails := start, 0
 	for off <= end && ctx.Err() == nil {
 		ce := min(off+chunk-1, end)
-		n, err := fetchRange(ctx, f, off, ce, w)
+		n, err := fetchRange(ctx, f, off, ce, emit)
 		off += n
-		if err == nil {
+		if n > 0 {
 			fails = 0
+		}
+		if err == nil {
 			continue
 		}
 		if ctx.Err() != nil || errors.Is(err, errClient) {
@@ -161,8 +207,8 @@ func (t *Tools) serveRange(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			f = pick(s)
-		} else {
-			time.Sleep(time.Duration(fails) * 500 * time.Millisecond)
+		} else if !pause(ctx, time.Duration(fails)*500*time.Millisecond) {
+			return
 		}
 	}
 }
@@ -181,8 +227,9 @@ func pause(ctx context.Context, d time.Duration) bool {
 }
 
 var (
-	errDenied = errors.New("YouTube refused the stream")
-	errClient = errors.New("the reader went away")
+	errDenied  = errors.New("YouTube refused the stream")
+	errClient  = errors.New("the reader went away")
+	errStalled = errors.New("YouTube stopped sending")
 )
 
 func upstream(ctx context.Context, f format, a, b int64) (*http.Response, error) {
@@ -223,30 +270,46 @@ func upstreamSize(ctx context.Context, f format) (int64, error) {
 	return 0, errors.New("YouTube didn't say the stream's size")
 }
 
-// fetchRange copies bytes a..b from YouTube to w: how many came (and why it stopped short)
-func fetchRange(ctx context.Context, f format, a, b int64, w io.Writer) (int64, error) {
-	resp, err := upstream(ctx, f, a, b)
+// fetchRange sends bytes a..b from YouTube to emit, 64 KB at a time: how many came (and why it
+// stopped short). Nothing for idle: errStalled.
+func fetchRange(ctx context.Context, f format, a, b int64, emit func([]byte) error) (int64, error) {
+	rctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	var stalled atomic.Bool
+	timer := time.AfterFunc(idle, func() { stalled.Store(true); cancel() })
+	defer timer.Stop()
+	resp, err := upstream(rctx, f, a, b)
 	if err != nil {
+		if stalled.Load() {
+			return 0, errStalled
+		}
 		return 0, err
 	}
 	defer resp.Body.Close()
 	var n int64
-	buf := make([]byte, 64<<10)
 	for {
-		k, rerr := resp.Body.Read(buf)
+		buf := make([]byte, 64<<10) // each its own: it waits in the queue for the reader
+		k, rerr := io.ReadFull(resp.Body, buf)
+		timer.Reset(idle)
 		if k > 0 {
-			if _, werr := w.Write(buf[:k]); werr != nil {
+			if err := emit(buf[:k]); err != nil {
 				return n, errClient
 			}
 			n += int64(k)
 		}
-		if rerr == io.EOF {
+		switch {
+		case rerr == io.EOF || rerr == io.ErrUnexpectedEOF:
 			if n < b-a+1 {
+				if stalled.Load() {
+					return n, errStalled
+				}
 				return n, io.ErrUnexpectedEOF
 			}
 			return n, nil
-		}
-		if rerr != nil {
+		case rerr != nil:
+			if stalled.Load() {
+				return n, errStalled
+			}
 			return n, rerr
 		}
 	}
@@ -270,19 +333,28 @@ func (t *Tools) serveJoined(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sec, _ := strconv.ParseFloat(r.URL.Query().Get("t"), 64)
+	only := r.URL.Query().Get("only") == "a" // the sound alone
 	a := []string{"-hide_banner", "-nostdin", "-v", "error"}
 	if s.live() { // a live broadcast: its own playlist (no seeking)
 		if ua := s.Video.Headers["User-Agent"]; ua != "" {
 			a = append(a, "-user_agent", ua)
 		}
-		a = append(a, "-i", s.Video.URL, "-map", "0:v:0", "-map", "0:a:0?")
+		a = append(a, "-i", s.Video.URL)
+		if only {
+			a = append(a, "-map", "0:a:0")
+		} else {
+			a = append(a, "-map", "0:v:0", "-map", "0:a:0?")
+		}
 	} else {
 		ss := []string{}
 		if sec > 0 {
 			ss = []string{"-ss", fmt.Sprintf("%.3f", sec)}
 		}
-		a = append(append(a, ss...), "-i", fmt.Sprintf("http://%s/r/%s/v", t.feedAddr, id))
-		if s.Audio != nil {
+		if only && s.Audio != nil {
+			a = append(append(a, ss...), "-i", fmt.Sprintf("http://%s/r/%s/a", t.feedAddr, id), "-map", "0:a:0")
+		} else if only {
+			a = append(append(a, ss...), "-i", fmt.Sprintf("http://%s/r/%s/v", t.feedAddr, id), "-map", "0:a:0")
+		} else if a = append(append(a, ss...), "-i", fmt.Sprintf("http://%s/r/%s/v", t.feedAddr, id)); s.Audio != nil {
 			a = append(append(a, ss...), "-i", fmt.Sprintf("http://%s/r/%s/a", t.feedAddr, id))
 			a = append(a, "-map", "0:v:0", "-map", "1:a:0")
 		} else {

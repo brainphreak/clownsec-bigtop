@@ -26,7 +26,8 @@ func TextSub(codec string) bool {
 
 // Remote: where videos that aren't files here come from (YouTube: internal/youtube; set by main)
 var Remote interface {
-	Input(path string, startMs int64) []string // FFmpeg's input options from startMs
+	Input(path string, startMs int64) []string      // FFmpeg's input options from startMs
+	SoundInput(path string, startMs int64) []string // the same, the sound alone (its stream 0)
 	Media(path string) (*library.Media, error)
 }
 
