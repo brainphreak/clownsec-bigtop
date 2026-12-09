@@ -298,7 +298,7 @@ func (s *Server) adSettings(w http.ResponseWriter, r *http.Request) {
 			c.MirrorOn = *in.MirrorOn
 		}
 		if in.Depth3DWebSize != nil && c.Depth3D != "" && tierNum(*in.Depth3DWebSize) >= 0 && *in.Depth3DWebSize != c.Depth3DWeb {
-			c.Depth3DWeb, c.Depth3DWebSpd = *in.Depth3DWebSize, 0 // not measured at this size
+			c.Depth3DWeb, c.Depth3DWebSpd, c.Depth3DWebSlow = *in.Depth3DWebSize, 0, false // not measured at this size
 		}
 		if in.Depth3DWebEye != nil && (*in.Depth3DWebEye == 1080 || *in.Depth3DWebEye == 720 || *in.Depth3DWebEye == 360) {
 			c.Depth3DWebEye = *in.Depth3DWebEye

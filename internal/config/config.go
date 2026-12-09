@@ -45,6 +45,8 @@ type Config struct {
 	Depth3DWeb    string  `json:"depth3dWeb,omitempty"`
 	Depth3DWebSpd float64 `json:"depth3dWebSpd,omitempty"`
 	Depth3DWebEye int     `json:"depth3dWebEye,omitempty"` // the browser's 2D-to-3D eye height (0 = media.WebEyeH)
+	// no size reached the browser's bar in the test (the clip's own: HEVC 1.2x, H.264 2x): it may pause
+	Depth3DWebSlow bool `json:"depth3dWebSlow,omitempty"`
 	// every depth size the last 2D-to-3D test measured (Settings lets a size be picked by hand: a
 	// lighter one leaves the graphics card to a game), and a cap on 2D-to-3D mirroring's pictures a
 	// second (0 = as fast as the depth model allows)
@@ -220,7 +222,8 @@ func (c *Config) Snapshot() Config {
 		EncodeMode: c.EncodeMode, Auto3D: c.Auto3D, AutoVer: c.AutoVer,
 		Depth3D: c.Depth3D, Depth3DFps: c.Depth3DFps, Depth3DOld: c.Depth3DOld, Depth3DNew: c.Depth3DNew,
 		Depth3DWeb: c.Depth3DWeb, Depth3DWebSpd: c.Depth3DWebSpd, Depth3DWebEye: c.Depth3DWebEye,
-		Depth3DTests: append([]Depth3DTier(nil), c.Depth3DTests...), Mirror3DFps: c.Mirror3DFps,
+		Depth3DWebSlow: c.Depth3DWebSlow,
+		Depth3DTests:   append([]Depth3DTier(nil), c.Depth3DTests...), Mirror3DFps: c.Mirror3DFps,
 		Depth3DSpeeds: maps.Clone(c.Depth3DSpeeds), AppTier: c.AppTier, AppEyeH: c.AppEyeH,
 		SetupDone: c.SetupDone, TMDBOff: c.TMDBOff, TMDBKey: c.TMDBKey,
 		RemoteOn: c.RemoteOn, RemoteKey: c.RemoteKey, MirrorOn: c.MirrorOn}

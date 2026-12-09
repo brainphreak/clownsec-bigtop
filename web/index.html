@@ -1274,7 +1274,7 @@ async function setupWizard() {
       } else {
         const ok = d.offerOld || d.offerNew;
         body = `<ul>${rows}${wrows}</ul>` + (t.error ? `<p class="err">${esc(t.error)}</p>` : '') +
-          (d.web ? `<p class="hint">The browser player uses ${esc(tierName(d.web))} (${x(d.webSpd)}${d.webSpd && d.webSpd < 2 ? ' -- it may pause on this computer' : ''}).</p>` : '') +
+          (d.web ? `<p class="hint">The browser player uses ${esc(tierName(d.web))} (${x(d.webSpd)}${d.webSlow ? ' -- it may pause on this computer' : ''}).</p>` : '') +
           (ok ? `<p><b>2D to 3D is on</b>, at ${esc(tierName(d.setting))}. The 3DS offers <b>Play in 3D</b> on 2D videos
                  ${d.offerOld && d.offerNew ? '' : d.offerOld ? '(an Old 3DS; a New 3DS can turn it on in VIDEO, with a warning)' : '(a New 3DS; an Old 3DS can turn it on in VIDEO, with a warning)'}.</p>`
               : d.setting ? `<p>This computer isn't quite fast enough to convert as it plays (it needs ${d.need}× real time).

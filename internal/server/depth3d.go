@@ -117,7 +117,7 @@ func (s *Server) adDepth3D(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"packages": s.Depth3D.Pk.Status(), "setting": c.Depth3D, "fps": c.Depth3DFps,
 		"old": c.Depth3DOld, "new": c.Depth3DNew, "offerOld": old, "offerNew": nw, "device": s.Depth3D.Device(),
 		"test": t, "setupDone": c.SetupDone, "need": config.Depth3DMin, "platform": depth3d.Platform(),
-		"web": c.Depth3DWeb, "webSpd": c.Depth3DWebSpd})
+		"web": c.Depth3DWeb, "webSpd": c.Depth3DWebSpd, "webSlow": c.Depth3DWebSlow})
 }
 
 // POST /admin/api/depth3d/install: the runtime and the setup's depth sizes, in the background
@@ -234,7 +234,7 @@ func (s *Server) runDepth3DTest() {
 			}
 		}
 		c.Depth3D, c.Depth3DFps, c.Depth3DOld, c.Depth3DNew = tierName(pick.Tier), pick.Fps, pick.Old, pick.New
-		c.Depth3DWeb, c.Depth3DWebSpd = "", 0
+		c.Depth3DWeb, c.Depth3DWebSpd, c.Depth3DWebSlow = "", 0, false
 		if pick.Tier < 0 {
 			c.Depth3DFps, c.Depth3DOld, c.Depth3DNew = 0, 0, 0
 		}
@@ -244,11 +244,13 @@ func (s *Server) runDepth3DTest() {
 		tierName(pick.Tier), pick.Fps, pick.Old, pick.New)
 	if pick.Tier >= 0 {
 		// the browser: bigger eyes and a heavier encode -- its own size, from the 3DS's down
-		wt, wspd, eye, tried := s.depth3DWebTest(pick.Tier)
+		wt, wspd, eye, ok, tried := s.depth3DWebTest(pick.Tier)
 		d3t.Lock()
 		d3t.t.Web = tried
 		d3t.Unlock()
-		s.Cfg.Update(func(c *config.Config) { c.Depth3DWeb, c.Depth3DWebSpd, c.Depth3DWebEye = tierName(wt), wspd, eye })
+		s.Cfg.Update(func(c *config.Config) {
+			c.Depth3DWeb, c.Depth3DWebSpd, c.Depth3DWebEye, c.Depth3DWebSlow = tierName(wt), wspd, eye, wspd > 0 && !ok
+		})
 		log.Printf("2D to 3D test: the browser uses %q at %dp (%.2fx)", tierName(wt), eye, wspd)
 	}
 	d3Step("Timing every depth model for the phone apps")
@@ -487,7 +489,8 @@ const webMinHEVC = config.Depth3DMin
 // depth3DWebTest: the browser's 2D to 3D -- the biggest picture (WebEyeHeights) at which some
 // installed depth size keeps up, and at it the finest such size (else the fastest tried). Picture
 // first: the browser shows up to 1080p per eye, where a sharper picture shows more than a finer depth.
-func (s *Server) depth3DWebTest(from int) (int, float64, int, []d3Web) {
+// ok: the size returned reached the clip's bar (else it is only the fastest tried).
+func (s *Server) depth3DWebTest(from int) (int, float64, int, bool, []d3Web) {
 	// the HEVC clip: what a real film costs to decode, so a small margin is enough; else the H.264
 	// clip and the old margin
 	need := webMinHEVC
@@ -497,12 +500,12 @@ func (s *Server) depth3DWebTest(from int) (int, float64, int, []d3Web) {
 		log.Printf("2D to 3D browser test: no HEVC clip (%v): the H.264 one", err)
 		need = webMin
 		if path, err = s.Media.SpeedClip(); err != nil {
-			return from, 0, 0, nil
+			return from, 0, 0, false, nil
 		}
 	}
 	m, err := s.Media.Probe(path)
 	if err != nil {
-		return from, 0, 0, nil
+		return from, 0, 0, false, nil
 	}
 	st := s.Depth3D.Pk.Status()
 	cand := installedTiers(st, 0)
@@ -541,14 +544,14 @@ func (s *Server) depth3DWebTest(from int) (int, float64, int, []d3Web) {
 				best, bestSpd, bestEye = t, spd, eye
 			}
 			if spd >= need {
-				return t, spd, eye, tried
+				return t, spd, eye, true, tried
 			}
 			if fps > 4*24*need {
 				break // the depth was far from the limit: the picture is too big here, not the model
 			}
 		}
 	}
-	return best, bestSpd, bestEye, tried
+	return best, bestSpd, bestEye, false, tried
 }
 
 // depth3DModels: the depth sizes installed, finest first, with their names (Settings' choices)
