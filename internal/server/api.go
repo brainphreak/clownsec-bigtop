@@ -132,6 +132,8 @@ type Entry struct {
 	// Conv3D: a 2D stream that can be converted to 3D (stream.ts / stream.moflex with conv3d=1)
 	// when the server can (/api/server conv3dOld / conv3dNew)
 	Conv3D bool `json:"conv3d,omitempty"`
+	// Party: Watching together's code (the 3DS joins it: plays in step with the others)
+	Party string `json:"party,omitempty"`
 }
 
 // groupsOK: the console lists films with extras as groups (X-BigTop-Features: groups). An older
@@ -344,6 +346,9 @@ func (s *Server) apiLibraries(w http.ResponseWriter, r *http.Request) {
 	if s.YouTube != nil && s.Store.Lib(library.YouTubeLib) == nil { // there to search, before anything's added
 		out = append(out, L{ID: library.YouTubeLib, Name: "YouTube"})
 	}
+	if n := len(s.partyEntries(clientID(r))); n > 0 {
+		out = append(out, L{ID: partyLib, Name: "Watching together", Movies: n})
+	}
 	if s.mirrorOK(r) {
 		if n := len(s.mirrorEntries()); n > 0 {
 			out = append(out, L{ID: mirrorLib, Name: "Mirroring", Movies: n})
@@ -378,6 +383,12 @@ func (s *Server) apiLibrary(w http.ResponseWriter, r *http.Request) {
 	}
 	s.Store.RLock()
 	defer s.Store.RUnlock()
+	if id == partyLib {
+		list := s.partyEntriesLocked(client)
+		total, page := pageOf(r, list)
+		writeJSON(w, map[string]any{"total": total, "items": page})
+		return
+	}
 	if id == library.YouTubeLib && s.YouTube != nil {
 		s.ytLibrary(w, r)
 		return

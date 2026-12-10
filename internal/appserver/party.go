@@ -144,6 +144,34 @@ func partyStreamMembers(sid string) int {
 	return 0
 }
 
+// PartyInfo: a party as the 3DS lists it (Big Top > Watching together)
+type PartyInfo struct {
+	ID      string
+	Item    string // the library item
+	Members int
+}
+
+// Parties: the parties going, by code
+func Parties() []PartyInfo {
+	now := time.Now()
+	parties.Lock()
+	defer parties.Unlock()
+	out := []PartyInfo{}
+	for _, p := range parties.m {
+		n := 0
+		for _, m := range p.members {
+			if now.Sub(m.Seen) <= partyGone {
+				n++
+			}
+		}
+		if n > 0 {
+			out = append(out, PartyInfo{ID: p.ID, Item: itemID(p.Item), Members: n})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out
+}
+
 func (s *Server) partyRoutes(m *http.ServeMux) {
 	m.HandleFunc("GET /api/party", s.partyList)
 	m.HandleFunc("POST /api/party", s.partyStart)
