@@ -17,7 +17,7 @@ import (
 // loading (a seek past what's made starts one new stream for all), everyone waits for them.
 //
 //	GET    /api/party              the parties going (to join one)
-//	POST   /api/party              start one: {client, item, src, stream, posMs, playing}
+//	POST   /api/party              start one: {client, item, src, stream?, posMs, playing} (a 3DS sends no stream)
 //	GET    /api/party/{id}?client= its state now (members poll this about once a second)
 //	POST   /api/party/{id}         a change: {client, playing?, posMs?, stream?, item?, src?, waiting?}
 //	DELETE /api/party/{id}?client= leave (the stream stops when the last one leaves)
@@ -205,8 +205,10 @@ type partyReq struct {
 
 func (s *Server) partyStart(w http.ResponseWriter, r *http.Request) {
 	var q partyReq
-	if err := readJSON(r, &q); err != nil || q.Client == "" || len(q.Item) == 0 || len(q.Stream) == 0 {
-		fail(w, http.StatusBadRequest, errors.New("a party needs a client, an item and its stream"))
+	// (no stream: a 3DS started it -- it plays its own 3DS stream; the first browser or headset to join
+	// makes the shared one and passes it on, as after a seek past what's made)
+	if err := readJSON(r, &q); err != nil || q.Client == "" || len(q.Item) == 0 {
+		fail(w, http.StatusBadRequest, errors.New("a party needs a client and an item"))
 		return
 	}
 	now := time.Now()
