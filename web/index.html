@@ -1027,7 +1027,10 @@ function setPanes() {
       <div class="sec"><h4>FFmpeg</h4>
         <div class="hint">Plays MP4, MKV and AVI files, and makes the 3D streams.</div>
         <div class="kv" style="margin-top:8px"><span>Status</span><span>${ff.found ? esc(ff.version || 'found') : 'not found'}</span>
-          ${ff.found ? `<span>Where</span><span style="overflow-wrap:anywhere">${esc(ff.ffmpeg)}</span>` : ''}</div></div>`,
+          ${ff.found ? `<span>Where</span><span style="overflow-wrap:anywhere">${esc(ff.ffmpeg)}</span>` : ''}</div></div>
+      <div class="sec"><h4>Stop Big Top</h4>
+        <div class="hint">Closes Big Top on this computer. The 3DS and the apps can't watch until it's started again.</div>
+        <p style="margin:10px 0 0"><button class="small" id="setquit">Quit Big Top</button></p></div>`,
     '3ds': `
       <div class="sec"><h4>Old 3DS encoding</h4>
         <div class="hint">An Old 3DS gets MP4/MKV/AVI as moflex this computer makes while it plays, so the computer has to
@@ -1135,6 +1138,7 @@ function settingsDialog(tab) {
   $('#scanall').onclick = async () => { await api('POST', '/admin/api/scan'); poll(); };
   loadState();
   $('#xclose').onclick = $('#xcancel').onclick = setClose;
+  $('#setquit').onclick = quitBigTop;
   $('#updcheck').onclick = async () => {
     $('#updres').textContent = 'checking…';
     try { const u = await api('POST', '/admin/api/update/check');
@@ -1340,11 +1344,13 @@ $('#updbtn').onclick = async () => {
         waitForNewVersion(state.version); }
   catch (x) { $('#updtext').textContent = x.message; }
 };
-$('#quitbtn').onclick = async () => {
+async function quitBigTop() {
   if (!confirm('Stop Big Top? The 3DS can\'t watch until you start it again.')) return;
   try { await api('POST', '/admin/api/quit'); } catch (e) {}
+  if (setdlg.open) setdlg.close();
   document.body.innerHTML = '<main><h2>Big Top has stopped.</h2><p class="hint">Start it again to keep watching.</p></main>';
-};
+}
+$('#quitbtn').onclick = quitBigTop;
 $('#scanbtn').onclick = async () => { await api('POST', '/admin/api/scan/stop'); await loadState(); };
 
 // ---------- the player ----------
