@@ -3,6 +3,9 @@
 # (and shown in the server's window and setup page) so a copy says which build it is:
 #   ClownsecBigTop-<v>.exe (+ -windows.zip), clownsec-bigtop-<v>-macos-arm64 / -macos-intel .command (+ .zip),
 #   clownsec-bigtop-<v>-linux-amd64, clownsec-bigtop-<v>-x86_64.AppImage, SHA256SUMS.txt
+# plus the four downloads again under names without the version (ClownsecBigTop-windows.zip,
+# clownsec-bigtop-macos-arm64.zip, clownsec-bigtop-macos-intel.zip, clownsec-bigtop-x86_64.AppImage), so
+# https://github.com/brainphreak/clownsec-bigtop/releases/latest/download/<name> always works.
 # The AppImage needs mksquashfs (squashfs-tools; on macOS: brew install squashfs) and downloads
 # the AppImage runtime once into .cache/. The updater checks every download against SHA256SUMS.txt.
 set -e
@@ -65,6 +68,15 @@ DESK
     chmod +x "dist/clownsec-bigtop-$VERSION-x86_64.AppImage"
 else
     echo "(no mksquashfs: skipping the AppImage)"
+fi
+
+# the downloads under fixed names, for links to the latest release. The updater never takes these: it
+# only picks a name with the version in it (internal/update: ownName), in every version since the first.
+cp "dist/ClownsecBigTop-$VERSION-windows.zip" dist/ClownsecBigTop-windows.zip
+cp "dist/clownsec-bigtop-$VERSION-macos-arm64.zip" dist/clownsec-bigtop-macos-arm64.zip
+cp "dist/clownsec-bigtop-$VERSION-macos-intel.zip" dist/clownsec-bigtop-macos-intel.zip
+if [ -f "dist/clownsec-bigtop-$VERSION-x86_64.AppImage" ]; then
+    cp "dist/clownsec-bigtop-$VERSION-x86_64.AppImage" dist/clownsec-bigtop-x86_64.AppImage
 fi
 
 # checksums: the updater won't install a download that doesn't match

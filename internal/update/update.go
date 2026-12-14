@@ -169,8 +169,15 @@ func pick(assets []asset) *asset {
 	return nil
 }
 
-// ownName: the files build.sh makes. Only these are ever replaced or deleted.
+// ownName: the files build.sh makes. Only these are ever replaced or deleted. pick() takes only
+// these, which is what keeps it off the same downloads under fixed names (fixedName): those carry
+// no version, and every updater since the first has required one.
 var ownName = regexp.MustCompile(`(?i)^(ClownsecBigTop|clownsec-bigtop)-\d{6}\.\d{4}`)
+
+// fixedName: the downloads build.sh also makes without the version, for links to the latest
+// release (releases/latest/download/<name>). Of these only the AppImage is ever run as it is;
+// when it is the one an update replaced, Cleanup removes it like a versioned one.
+var fixedName = regexp.MustCompile(`(?i)^(ClownsecBigTop-windows\.zip|clownsec-bigtop-macos-(arm64|intel)\.zip|clownsec-bigtop-x86_64\.AppImage)$`)
 
 // Self is the file this instance runs from (the AppImage itself, for an AppImage).
 func Self() (string, error) {
@@ -330,7 +337,7 @@ func Cleanup(old string) {
 			gone(self + ".old") // the version this one replaced under the same name
 		}
 	}
-	if old == "" || samePath(old, self) || !ownName.MatchString(filepath.Base(old)) {
+	if b := filepath.Base(old); old == "" || samePath(old, self) || !(ownName.MatchString(b) || fixedName.MatchString(b)) {
 		return
 	}
 	gone(old)
