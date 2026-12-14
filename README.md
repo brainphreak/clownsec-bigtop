@@ -8,7 +8,8 @@ as if the files were on the SD card. It works like Plex or Jellyfin, but for the
 format (moflex), which they can't play.
 
 The same library also plays in any browser on your network, in a VR headset, on VITURE glasses and
-in the phone apps. On top of that you get YouTube, your computer's screen on the 3DS, watching
+in the phone apps. On top of that you get YouTube, your computer's screen on the 3DS (with the 3DS
+as its mouse, keyboard or game controller, so you can play PC and Steam games on it), watching
 together in step, and 2D videos turned into 3D as they play.
 
 ![The library page](docs/screenshots/library.png)
@@ -19,7 +20,8 @@ together in step, and 2D videos turned into 3D as they play.
 | **MP4, MKV, AVI and more** | converted as they play: H.264 for a New 3DS, moflex for an Old 3DS (built-in encoder) |
 | **2D to 3D** | any 2D video watched in 3D, its depth worked out as it plays, on the 3DS, in the browser, in VR and in the apps |
 | **YouTube** | search or paste a link; the videos play everywhere like your own files |
-| **Screen mirroring** | this computer's screen live on the 3DS, with sound, in 2D or 3D; the 3DS can be the mouse, keyboard or (Windows) a game controller |
+| **Screen mirroring** | this computer's screen live on the 3DS, with sound, in 2D or 3D; the 3DS can be its mouse and keyboard |
+| **PC games on the 3DS** | the 3DS becomes an Xbox 360 controller (Windows) while the game plays on its screens, at 60 pictures a second in Game mode, in 2D or 3D |
 | **Watching together** | one video in step on several browsers, headsets, phones and 3DSs, with a party code |
 | **VR and VITURE glasses** | a big 3D screen or a modelled cinema in a WebXR headset; on VITURE glasses the screen stays put as you turn your head |
 | **Info and posters** | from SUPER MOFLEX files, the Clownsec catalog and TMDB; edit anything in the browser |
@@ -47,6 +49,7 @@ together in step, and 2D videos turned into 3D as they play.
 - [Watch progress](#watch-progress)
 - [YouTube](#youtube)
 - [Screen mirroring](#screen-mirroring)
+- [Playing PC games on the 3DS](#playing-pc-games-on-the-3ds)
 - [Watching together](#watching-together)
 - [VR headsets](#vr-headsets)
 - [VITURE glasses](#viture-glasses) *(experimental)*
@@ -74,6 +77,7 @@ together in step, and 2D videos turned into 3D as they play.
 | Network | the same home network as the 3DS (wired or Wi-Fi) |
 | Videos | on a local drive, a USB drive or a mounted network share |
 | FFmpeg | needed for everything except plain moflex streaming to the 3DS. Windows: Big Top downloads it for you. macOS: `brew install ffmpeg`. Linux: `sudo apt install ffmpeg` (or your distribution's package) |
+| The 3DS as a game controller (optional) | Windows, with the [ViGEmBus](https://github.com/nefarius/ViGEmBus/releases) driver ([Playing PC games](#playing-pc-games-on-the-3ds)) |
 | 2D to 3D (optional) | Windows: any DirectX 12 graphics card (NVIDIA, AMD, Intel). macOS: Apple silicon (not Intel Macs). Linux: a graphics chip with a Vulkan driver, else the processor (a fast one) |
 
 **The 3DS**
@@ -193,18 +197,23 @@ tray menu, or closing its Terminal window (macOS) / Ctrl+C.
 4. Browse: libraries → movies and shows → seasons → episodes. **X** searches the current list. The
    top screen shows the highlighted title's poster and info.
 
+<p align="center"><img src="docs/screenshots/3ds-bigtop-server.png" width="300" alt="The player's BIG TOP SERVER screen"></p>
+
 Change or forget the server later in the player's **Settings → BIG TOP SERVER**, where **Test
 connection** also checks how fast and how steadily data reaches the 3DS.
 
 **While watching**, everything works as for a file on the SD card: seeking, resume, 3D, the
 SOUND/AUDIO menu, subtitles. Over the network a seek or an audio switch takes a moment to buffer;
-pressing again, left/right or B changes your mind straight away.
+pressing again, left/right or B changes your mind straight away. **B** while a stream is starting
+gives up. Each 3DS gets its own stream, so several can watch different things at once.
 
 On the 3DS, Big Top's list also has:
 
 - **YouTube**: its first row searches YouTube or takes a link ([YouTube](#youtube)).
-- **Mirroring**: this computer's screens, when mirroring is on ([Screen mirroring](#screen-mirroring)).
-- **Watching together**: the parties going, to join one ([Watching together](#watching-together)).
+- **Mirroring**: this computer's screens, when mirroring is on ([Screen mirroring](#screen-mirroring)),
+  also the way to [play PC games on the 3DS](#playing-pc-games-on-the-3ds).
+- **Watching together**: the parties going, to join one; **Y** on a film or episode starts one
+  ([Watching together](#watching-together)).
 - **PLAY IN 3D** on a 2D video, when [2D to 3D](#3d-and-2d-to-3d) is set up and fast enough.
 
 ---
@@ -387,8 +396,9 @@ A show has season chips (Specials last), **Next:** the episode you're up to, and
 - **Upload poster…** (JPEG or PNG), and a **TMDB search** (a title, `Title (1994)` or an IMDb id) to
   apply the right entry's info and poster. The setup page also searches the Clownsec catalog.
 - **Clear my edits**: back to what was detected.
-- **Shows:** title, year, summary, genres, poster, and the show's episodes (each editable). To move
-  an episode to another show, edit the episode's *Show*.
+- **Shows:** title, year, summary, genres, poster, a catalog and TMDB search for the right show,
+  and the show's episodes (each editable). To move an episode to another show, edit the episode's
+  *Show*.
 
 Edits are kept in Big Top's data, never written into your files.
 
@@ -449,8 +459,8 @@ change at once).
 | **📚 Libraries** | your libraries (type, folders, videos, missing), **Scan** and **Edit** each, **+ Add a library**, **Scan all libraries**, the last scan |
 | **⚙ General** | the **server name** (what the 3DS and the apps list), **Check for updates**, where FFmpeg is, **Quit Big Top** |
 | **🎮 3DS playback** | **Old 3DS encoding**: Auto (recommended) / Best quality / Fast, **Test this computer**, about the built-in moflex encoder |
-| **🕶 2D to 3D** | on/off, **Set up 2D to 3D** / **Test again** / **Turn off**, **more depth models** (sharper Small sizes, about 300 MB; the Large model, about 4 GB, for a strong graphics card), the 3DS's and the browser's depth model by hand, the browser's 3D picture size (1080p / 720p / 360p per eye), and a frame cap for 3D mirroring |
-| **🌐 Sharing & access** | **Allow this setup page from other computers**, **remote access** (watching from outside the home: access key, internet address, port check, locked-out addresses), **mirroring** (show this computer's screen on a 3DS) |
+| **🕶 2D to 3D** | on/off, **Set up 2D to 3D** / **Test again** / **Turn off**, **more depth models** (sharper Small sizes, about 300 MB; the Large model, about 4 GB, for a strong graphics card), the 3DS's and the browser's depth model by hand, the browser's 3D picture size (1080p / 720p / 360p per eye), and **Mirroring in 3D**: at most 30 / 24 / 20 / 15 pictures a second, to leave the graphics card to a game |
+| **🌐 Sharing & access** | **Allow this setup page from other computers**, **remote access** (watching from outside the home: access key, internet address, port check, locked-out addresses), **mirroring** (show this computer's screen on a 3DS, which also turns on the 3DS's mouse, keyboard and controller; on a Mac, what macOS still has to allow) |
 | **🖼 Info & posters** | **TMDB** on/off and your own TMDB key, the Clownsec catalog's size, **Re-read every file's info** |
 
 ![Settings: 2D to 3D](docs/screenshots/settings-2d-to-3d.png)
@@ -477,7 +487,11 @@ slow for it), and makes the two eyes from it as the video plays.
   real time) for that kind of 3DS. **VIDEO → Format → 2D → 3D** switches it while playing, even where
   the test said too slow (with a warning). An Old 3DS gets a 3D moflex, a New 3DS side-by-side H.264;
   a New 3DS on a slow connection gets a lighter stream as it plays.
-- **In the browser, VR and the apps**: **Watch in 3D** on a 2D video, or Source → **2D → 3D**.
+- **In the browser, VR and the apps**: **Watch in 3D** on a 2D video, or Source → **2D → 3D**. The
+  browser's 3D picture is bigger, so Big Top decodes and encodes it on the graphics chip where it can
+  (NVENC, AMF, Quick Sync or VideoToolbox; x264 otherwise).
+- **Ahead of time** (the phone apps): a 2D video can be made 3D in full, as fast as the computer
+  manages, with any depth model ([Phone apps](#phone-apps)).
 - **Mirroring** can be made 3D too ([Screen mirroring](#screen-mirroring)).
 
 | | runs the depth model on |
@@ -512,6 +526,8 @@ The encoder has to be faster than the 3DS plays, and 3D is about twice the work 
 - **Test this computer** encodes a built-in 20-second clip in 2D and 3D at both qualities: 1.3× or
   more plays smoothly, 1.0-1.3× may stutter in busy scenes, under 1× stutters. If even Fast is too
   slow for 3D, play 3D videos in 2D on the Old 3DS (VIDEO → Format).
+- On Windows, a stream someone is watching runs at above-normal priority, so the encoder gets the
+  fast cores of a hybrid processor (Intel 12th generation and later).
 
 A New 3DS gets H.264 and isn't affected. For comparison, an Apple M4 encodes about 5× in 2D and
 4.7× in 3D at Best quality.
@@ -540,6 +556,9 @@ A New 3DS gets H.264 and isn't affected. For comparison, an Apple M4 encodes abo
   Playback Defaults, forced tracks skipped). The rest are in **CC → Load subtitle file…**. They are
   looked up each time a video starts, so a new file shows up without a rescan.
 - **MKV/MP4 text tracks** (SRT, ASS/SSA, mov_text, WebVTT and others) are offered the same way.
+  Big Top copies all of a video's text tracks out in one pass, in the background, and keeps them. On
+  a big file on a network share that can take a while the first time: the 3DS waits up to 8
+  seconds, then plays without them, and they're there the next time.
   **Picture subtitles** (PGS, DVD) are burned into the picture.
 - The player draws text subtitles itself: size, position, font and 3D depth all apply, in both eyes.
 
@@ -588,40 +607,146 @@ watched marks like your files.
 ## Screen mirroring
 
 This computer's screen, live on the 3DS, with its sound. Play a game, a website or a video player
-on the computer and watch it on the 3DS, in 2D or 3D.
+on the computer and watch it on the 3DS, in 2D or 3D, with the 3DS as the computer's mouse and
+keyboard, or as its game controller ([Playing PC games on the 3DS](#playing-pc-games-on-the-3ds)).
 
 **Turn it on:** **Settings → Sharing & access → Show this computer's screen on a 3DS** (off by
-default). On the 3DS, Big Top's list then has **Mirroring**, one entry per screen. For the 3DS it
-works at home only, never through remote access. It needs FFmpeg.
+default). On the 3DS, Big Top's list then has **Mirroring**, one entry per screen (with several
+monitors, each with its size and which is the main one). For the 3DS it works at home only, never
+through remote access. It needs FFmpeg. There is nothing to seek, and no resume or watched marks.
+
+### The 3DS's mirroring screen
+
+While a screen plays, the 3DS's bottom screen has its own controls. The **D-pad** moves between the
+buttons and **A** presses one, or touch it; **B** stops mirroring.
+
+| Button | |
+|---|---|
+| **2D** · **2D → 3D** · **SBS 3D** | how to show the screen; switch at any time (see the modes below) |
+| **TYPE** (or **START**) | opens the 3DS's keyboard: **Type** types the text into whatever has the focus on the computer, **Type+Enter** presses Enter after it. Any language and symbol comes out as typed, whatever the computer's keyboard layout |
+| **ENTER** · **BKSP** · **TAB** · **ESC** | one tap presses that key on the computer |
+| **MOUSE** | on/off (off at first). On: the circle pad moves the pointer, **Y** is the left button, **X** the right one, **L / R** scroll. The 3DS draws the pointer over the picture itself (a 4K screen's own pointer would be a few pixels wide). Off: the circle pad does nothing and the computer's pointer is left out of the picture |
+| **GAME** | Game mode on/off (New 3DS): the least delay, see below |
+| **PAD** | the 3DS becomes the computer's Xbox 360 controller ([Playing PC games](#playing-pc-games-on-the-3ds)) |
+| **STOP (B)** | back to Big Top's list |
+
+The pointer starts slow, for aiming, and speeds up the longer the circle pad is held out (up to six
+times after two seconds); a light push moves it more finely. Holding Y and moving drags. The line
+above the buttons shows how many pictures a second arrive and how much is buffered.
+
+### Modes
 
 | Mode (chosen on the 3DS) | |
 |---|---|
 | **2D** | the screen as it is, 30 pictures a second |
-| **2D → 3D** | made 3D as it plays ([2D to 3D](#3d-and-2d-to-3d) set up); a frame cap in Settings → 2D to 3D leaves room for a demanding game |
-| **Side by side** | for something already drawn side by side (a 3D player, a game in SBS mode) |
-| **Game mode** (New 3DS) | 60 pictures a second with the least delay |
+| **2D → 3D** | made 3D as it plays ([2D to 3D](#3d-and-2d-to-3d) set up); as fast as the depth model allows, or the cap set in **Settings → 2D to 3D → Mirroring in 3D** (30, 24, 20 or 15 a second) to leave the graphics card room for a demanding game |
+| **SBS 3D** | for something already drawn side by side (a 3D video player, a game in SBS mode) |
+| **Game mode** (New 3DS, with any of the three) | 60 pictures a second with the least delay: the encoder works one picture at a time with a tiny buffer, the sound is timed so no picture waits for it, and Windows is kept from queuing old pictures. More data for it: about 1.2 Mbit/s in 2D, 2.4 in 3D. 2D → 3D still goes no faster than the depth model |
 
-An Old 3DS gets moflex (3D at 20 pictures a second).
+An Old 3DS gets moflex: 2D at 30 pictures a second, 3D (2D → 3D and SBS) at 20, which is what it
+can decode. Game mode isn't offered there, but the mouse, keyboard and controller work.
 
-**The 3DS as input** (home network only):
+### What each system can do
 
-- **Mouse:** the circle pad moves the pointer, Y / X click left / right, L / R scroll (Windows, macOS).
-- **Keyboard:** the 3DS's keyboard types into the computer, plus Enter, Backspace, Tab and Esc
-  (Windows, macOS).
-- **Game controller** (Windows): the 3DS becomes an Xbox 360 controller. Needs the
-  [ViGEmBus](https://github.com/nefarius/ViGEmBus) driver installed.
+| | picture | sound | mouse and keyboard | controller | notes |
+|---|---|---|---|---|---|
+| **Windows** | Desktop Duplication (every monitor), GDI as a fallback | Big Top records the default output itself | yes | yes, with [ViGEmBus](#playing-pc-games-on-the-3ds) | not over Remote Desktop. The mouse can't click a program running as administrator unless Big Top runs as administrator too |
+| **macOS** | FFmpeg (the main screen) | **bigtop-sound**, a small helper built into Big Top (`tools/macsound`, ScreenCaptureKit, macOS 13+); no extra audio driver | yes | no | asks for **Screen & System Audio Recording** (restart Big Top after allowing it) and **Accessibility** (for the mouse and keyboard), given to the app Big Top runs in (Terminal); Settings says which one is missing |
+| **Linux** | X11 (`$DISPLAY`); not Wayland | PulseAudio / PipeWire's monitor | no | no | the 3DS shows the picture only |
 
-| | picture | sound | notes |
-|---|---|---|---|
-| **Windows** | Desktop Duplication (every monitor), GDI as a fallback | Big Top records the default output itself | not over Remote Desktop |
-| **macOS** | FFmpeg (the main screen) | **bigtop-sound**, a small helper built into Big Top (`tools/macsound`, ScreenCaptureKit, macOS 13+); no extra audio driver | asks for **Screen & System Audio Recording** (restart Big Top after allowing it) and **Accessibility** (for the mouse and keyboard), given to the app Big Top runs in (Terminal) |
-| **Linux** | X11 (`$DISPLAY`); not Wayland | PulseAudio / PipeWire's monitor | no mouse or keyboard input |
+The 3DS's input goes to Big Top over UDP port 32501 (the discovery port), up to 60 packets a
+second, with a code the 3DS got with that screen; Big Top takes it only from devices at home and
+only while mirroring is on.
 
-The library page's **🖥 Mirror this computer** tab shows the screens in the browser, VR and the apps
-too (2D, 2D → 3D, side-by-side 3D). The same rule applies there as on the 3DS: only with
-**Mirroring** on in Settings → Sharing & access, and only from the home network.
+### In the browser, VR and the apps
+
+The library page's **🖥 Mirror this computer** tab shows the screens in the browser, VR and the
+apps too (2D, 2D → 3D, side-by-side 3D). In a browser (not iPhone Safari) a screen comes as a
+direct stream instead of the usual HLS, about a quarter of a second behind the computer, at 60
+pictures a second (2D → 3D: as fast as the depth model goes). The same
+rule applies there as on the 3DS: only with **Mirroring** on in Settings → Sharing & access, and
+only from the home network. The phone apps get the computer's sound too, and can have 2D → 3D's
+eyes drawn on the computer.
 
 ![Mirror this computer](docs/screenshots/mirror.png)
+
+---
+
+## Playing PC games on the 3DS
+
+With mirroring, the 3DS is a handheld for your computer's games: the game runs on the computer,
+its picture and sound come to the 3DS, and the 3DS's buttons go back to the game, as an **Xbox 360
+controller**. Games, Steam and anything else that takes an Xbox controller (XInput) see a wired Xbox
+360 controller plugged in. Mouse-and-keyboard games work with the 3DS's mouse and keys on Windows
+and macOS ([Screen mirroring](#the-3dss-mirroring-screen)).
+
+| | controller | mouse and keyboard |
+|---|---|---|
+| **Windows** | yes, with the ViGEmBus driver | yes |
+| **macOS** | no | yes |
+| **Linux** | no | no |
+
+### Setting it up (Windows)
+
+1. Install the **[ViGEmBus](https://github.com/nefarius/ViGEmBus/releases)** driver (its installer
+   from the releases page). It is what lets a program add a virtual controller; Big Top talks to it
+   directly, so nothing else is needed. Big Top doesn't need restarting afterwards.
+2. In Big Top: **Settings → Sharing & access → Show this computer's screen on a 3DS**.
+3. Start the game on the computer.
+4. On the 3DS: **Open Video → BIG TOP → Mirroring**, pick the screen the game is on.
+5. On a New 3DS, press **GAME** for the least delay (60 pictures a second).
+6. Press **PAD**. The bottom screen shows the controls, and the controller is plugged into Windows
+   at once. To check it, Windows' **Set up USB game controllers** (`joy.cpl`) or Steam's controller
+   settings list it.
+
+### The controls
+
+The buttons are placed as on an Xbox controller: the bottom face button is A, and so on.
+
+| 3DS | Xbox 360 controller |
+|---|---|
+| **B** · **A** · **Y** · **X** | **A** · **B** · **X** · **Y** |
+| D-pad | D-pad |
+| Circle pad | left stick |
+| C-stick (New 3DS) | right stick |
+| **L** · **R** | left bumper · right bumper |
+| **ZL** · **ZR** (New 3DS) | left trigger · right trigger (fully pressed or not: the 3DS's are buttons) |
+| **START** · **SELECT** | **Start** · **Back** |
+| touch **L3** · **R3** on the bottom screen (held while touched) | pressing the left · right stick |
+| touch **GUIDE** (held while touched) | the Xbox button |
+
+- **Leaving the controller:** tap the red bar at the bottom of the touch screen (**TAP HERE TO LEAVE
+  THE CONTROLLER**). Every button, B included, belongs to the game while PAD is on, and L+R doesn't
+  lock the controls. Leaving unplugs the controller; so does stopping mirroring.
+- **Wi-Fi drops:** if the 3DS goes quiet for half a second, the controller lets go of every button
+  and stick (nothing stays held down in the game); after a minute without word it is unplugged.
+- **Several 3DSs:** each 3DS mirroring with PAD on gets a controller of its own, so local
+  multiplayer games work.
+- **An Old 3DS** has no C-stick, ZL or ZR: no right stick or triggers, so pick games that don't need
+  them, or remap them (in Steam, for example).
+
+### Tips
+
+- **Game mode** (New 3DS) is for games: 60 pictures a second and the least delay Big Top can manage.
+  Without it, mirroring runs at 30 a second with more buffering.
+- **In 3D:** a game that can draw itself side by side (some have an SBS 3D mode, or through a 3D
+  driver or mod) plays in real 3D with **SBS 3D**. Any other game can be made 3D with **2D → 3D**;
+  that runs the depth model on the same graphics card as the game, so if the game slows down, set
+  **Settings → 2D to 3D → Mirroring in 3D** to fewer pictures a second, or choose a lighter **3DS
+  depth model** there.
+- **Steam:** the 3DS shows up in **Settings → Controller** as an Xbox 360 controller, where you can
+  test it, and Steam Input can remap it for a game like any controller. **Big Picture** mode is
+  handy to pick and start games from the 3DS with the controller alone.
+- **Run the game full screen:** the whole screen is mirrored, so a game in a window shows on the
+  3DS small, with the desktop around it. With several monitors, pick the game's screen on the 3DS.
+- **Errors** are shown on the 3DS's bottom screen:
+
+  | The 3DS says | |
+  |---|---|
+  | the ViGEmBus driver isn't installed | install it (step 1); the controller plugs in as soon as the driver is there |
+  | the ViGEmBus driver is a version Big Top can't use | install the current ViGEmBus |
+  | no free controller slot on the ViGEmBus driver | 16 virtual controllers are plugged in already |
+  | the controller needs Big Top on Windows | Big Top runs on a Mac or Linux: use the mouse and keyboard instead |
 
 ---
 
@@ -700,10 +825,23 @@ as you lean in or move (6DoF).
 ## Phone apps
 
 The iPhone and Android 2d-to-3d apps use Big Top as their server: its library, YouTube, mirroring,
-watching together and live 2D to 3D (the eyes drawn on the computer). They are offered only the depth
-models this computer's test found fast enough. The apps use Big Top's `/app/` interface; their
-settings are kept in `app.json` in the data folder. On iPhone Safari, the app is the way to watch
-together in 3D.
+watching together and live 2D to 3D. The apps use Big Top's `/app/` interface; their settings are
+kept in `app.json` in the data folder. On iPhone Safari, the app is the way to watch together in 3D.
+
+- **Live 2D to 3D** with the eyes drawn on the computer (side by side, 1080p or 720p per eye). After
+  the 2D-to-3D test Big Top times every depth model and runs a stream test of its own for the apps,
+  and offers them only the models and picture sizes this computer keeps up with, the sharpest by
+  default; a model too slow is swapped for one that isn't.
+- **Made 3D ahead of time:** an app can ask for a 2D video to be made 3D in full, with any depth
+  model at any size, since it doesn't have to keep up with playing (the best take hours). One runs
+  at a time, in a queue that survives a restart; it pauses while anyone watches something in 3D
+  live, so their picture doesn't stutter. The result is a full side-by-side MP4 in the data folder's
+  `3d/`; from then on, watching that video in 3D (2D → 3D) in the apps, the browser or VR plays
+  that file.
+- **Mirroring** with the computer's sound, in 2D, 2D → 3D or side by side
+  ([Screen mirroring](#in-the-browser-vr-and-the-apps)).
+- **Louder sound:** a phone whose speaker is too quiet (iPhone) can have the stream made up to 4
+  times louder.
 
 ---
 
@@ -713,7 +851,7 @@ together in 3D.
 |---|---|---|
 | **32500** | TCP (HTTP) | the pages, the 3DS's lists and posters, and the videos |
 | **32501** | TCP (HTTPS) | the same over a secure connection, for VR headsets (always the HTTP port + 1) |
-| **32501** | UDP | discovery (the 3DS asks "is there a Big Top here?") and the 3DS's mirroring input |
+| **32501** | UDP | discovery (the 3DS asks "is there a Big Top here?") and the 3DS's mirroring input (mouse, keyboard, controller) |
 
 `-port` changes the HTTP port (and so the HTTPS one); discovery stays on UDP 32501.
 
@@ -824,6 +962,7 @@ restart would interrupt anyone watching. **Settings → General → Check for up
 | Environment variable | |
 |---|---|
 | `BIGTOP_MOFLEX_ENCODER` | use this moflex encoder instead of the built-in one |
+| `DEPTH3D_WEBGPU=1` | try 2D to 3D's WebGPU (Vulkan) graphics-chip support on Windows or macOS too (it is always tried on Linux); for testing |
 
 ---
 
@@ -838,10 +977,14 @@ restart would interrupt anyone watching. **Settings → General → Check for up
 | MP4/MKV don't play, "FFmpeg not found" | Install FFmpeg (Windows: the **Download FFmpeg** bar; Mac: `brew install ffmpeg`; Linux: your package manager). Big Top notices it within 30 seconds. |
 | A video has the wrong title or poster | **Edit info**: correct it or search TMDB. |
 | An episode shows up as a movie | Use a **TV shows** library, or name it `S01E02` / `1x02`, or set Show / Season / Episode in Edit info. |
-| Playback stutters on the 3DS | Usually Wi-Fi: move closer to the router (a 3DS only uses 2.4 GHz). The player's **Test connection** checks the link; its log is `moflex_player/bigtop_log.txt` on the SD card. On an Old 3DS, check the encoder's speed (**Settings → 3DS playback → Test this computer**). |
+| Playback stutters on the 3DS | Usually Wi-Fi: move closer to the router (a 3DS only uses 2.4 GHz). The player's **Test connection** checks the link; its log is `moflex_player/bigtop_log.txt` on the SD card, and each stream's is `moflex_player/stream_log.txt`. On an Old 3DS, check the encoder's speed (**Settings → 3DS playback → Test this computer**). |
 | No PLAY IN 3D on the 3DS | 2D to 3D isn't set up, or the test found this computer too slow for that 3DS (VIDEO → Format → 2D → 3D still works, with a warning). |
 | Subtitles don't appear | The file must be next to the video and start with the video's exact name, then a dot. |
 | Videos are listed as missing | Their drive or share isn't connected: reconnect it and scan. |
+| No **Mirroring** on the 3DS | Turn it on in **Settings → Sharing & access**. It is never offered through remote access. |
+| The 3DS's controller does nothing | Windows only, with the [ViGEmBus](https://github.com/nefarius/ViGEmBus/releases) driver installed: the 3DS's bottom screen says what's wrong. Check the controller in `joy.cpl` or Steam's controller settings. A game that only takes keyboard and mouse needs MOUSE and the keys instead (or Steam Input to map the controller to keys). |
+| The mouse can't click in one program | That program runs as administrator: Windows only lets a program run as administrator be clicked by another one that is. Run Big Top as administrator too. |
+| Mirroring lags behind | Use **GAME** on a New 3DS. With 2D → 3D, a lighter 3DS depth model or a lower **Mirroring in 3D** cap in Settings → 2D to 3D helps when a game and the depth model share the graphics card. |
 | Mirroring on a Mac is black or silent | Allow Big Top's app (Terminal) in **Privacy & Security → Screen & System Audio Recording**, then quit and restart Big Top. The mouse needs **Accessibility**. |
 | A VR headset won't enter VR | Open the `https://…:32501/app/` address and accept the certificate warning. |
 
@@ -872,7 +1015,8 @@ The version (`YYMMDD.HHMM`) is stamped into every build. With Xcode's `swiftc` p
 also rebuilds the Mac sound helper (`tools/macsound`); otherwise the copy in the repository is used.
 `go run .` runs Big Top from the source (a `dev` build never updates itself); without
 `-tags moflexenc` it has no encoder built in and uses `$BIGTOP_MOFLEX_ENCODER` or
-`moflex/moflex-ffmpeg` in its data folder. `go test ./...` runs the tests.
+`moflex/moflex-ffmpeg` in its data folder. `go test ./...` runs the tests. `go run ./cmd/depth3d-try`
+runs a video (or `-bench`, generated pictures) through the 2D-to-3D converter on its own.
 
 ```
 main.go                  start-up, tray / console, the browser, shutdown
@@ -885,7 +1029,8 @@ internal/moflex          reading SUPER MOFLEX info, moflex seeking and 3D
 internal/poster          posters
 internal/media           FFmpeg, the moflex encoder, screen capture
 internal/depth3d         2D to 3D: ONNX Runtime, depth models, the eyes
-internal/server          the 3DS's API, the setup page's API, mirroring, remote access, subtitles
+internal/server          the 3DS's API, the setup page's API, mirroring and its input (mouse, keyboard,
+                         the ViGEmBus controller), remote access, subtitles
 internal/appserver       the library page, the apps' and VR's API, watching together, YouTube, glasses
 internal/stream          live 2D-to-3D streams and conversions for the apps
 internal/youtube         yt-dlp, the YouTube library and its stream feed
