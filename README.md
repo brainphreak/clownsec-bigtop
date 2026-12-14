@@ -618,7 +618,8 @@ An Old 3DS gets moflex (3D at 20 pictures a second).
 | **Linux** | X11 (`$DISPLAY`); not Wayland | PulseAudio / PipeWire's monitor | no mouse or keyboard input |
 
 The library page's **🖥 Mirror this computer** tab shows the screens in the browser, VR and the apps
-too (2D, 2D → 3D, side-by-side 3D):
+too (2D, 2D → 3D, side-by-side 3D). The same rule applies there as on the 3DS: only with
+**Mirroring** on in Settings → Sharing & access, and only from the home network.
 
 ![Mirror this computer](docs/screenshots/mirror.png)
 
