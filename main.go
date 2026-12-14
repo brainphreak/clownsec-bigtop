@@ -99,6 +99,7 @@ func main() {
 	app.LiveTiers = srv.AppTiers
 	app.AppPick = srv.AppPick
 	app.MirrorSound = srv.MirrorSound
+	app.MayMirror = srv.MirrorOK
 	srv.AppStreamSpeed = app.StreamSpeed
 	srv.App = app.Handler()
 	// a setup from before every depth model was timed: time them now (the phone apps are offered

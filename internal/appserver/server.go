@@ -51,6 +51,9 @@ type Server struct {
 	YouTube *youtube.Lib
 	// Glasses: VITURE glasses plugged into this computer (their head tracking, for the VR page)
 	Glasses *glasses.Manager
+	// MayMirror: whether this request may see and stream this computer's screens -- the same rule
+	// as the 3DS's (Mirroring on in Settings, and never from outside the home); nil: never
+	MayMirror func(r *http.Request) bool
 
 	clientMu sync.Mutex
 	clients  map[string]*clientPlay // a phone's latest stream (one each)
@@ -194,7 +197,8 @@ func (s *Server) state(w http.ResponseWriter, r *http.Request) {
 		"device":    s.Engine.Device(),
 		"ready":     s.Engine.Ready(),
 		"models":    s.modelChoices(),
-		"screens":   media.Screens(),
+		"screens":   s.screens(r),
+		"mirror":    s.MayMirror != nil && s.MayMirror(r),
 		"libraries": s.libraries(),
 		"scan":      s.Scanner.Status(),
 	})
@@ -430,6 +434,10 @@ func (s *Server) play(w http.ResponseWriter, r *http.Request) {
 	if req.Screen != nil {
 		var sc media.Screen
 		found := false
+		if s.MayMirror == nil || !s.MayMirror(r) {
+			fail(w, 403, fmt.Errorf("mirroring is off (Big Top's Settings > Sharing & access)"))
+			return
+		}
 		for _, x := range media.Screens() {
 			if x.N == *req.Screen {
 				sc, found = x, true
@@ -634,4 +642,12 @@ func (s *Server) frame(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "image/png")
 	w.Write(out)
+}
+
+// screens: this computer's screens, for a request that may mirror them (none otherwise)
+func (s *Server) screens(r *http.Request) []media.Screen {
+	if s.MayMirror == nil || !s.MayMirror(r) {
+		return []media.Screen{}
+	}
+	return media.Screens()
 }

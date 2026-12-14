@@ -19,6 +19,9 @@ import (
 
 const mirrorLib = "mirror"
 
+// MirrorOK: whether this request may see and use mirroring (the 3DS's, and /app/'s).
+func (s *Server) MirrorOK(r *http.Request) bool { return s.mirrorOK(r) }
+
 // mirrorOK: whether this request may see and use mirroring.
 func (s *Server) mirrorOK(r *http.Request) bool {
 	return s.Cfg.Snapshot().MirrorOn && !isOutside(r) && s.Media.Available()

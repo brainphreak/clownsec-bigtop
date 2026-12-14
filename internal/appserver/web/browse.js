@@ -107,7 +107,7 @@ function renderScreens() {
       <div class="wbtns"><button data-scr="${sc.n}" data-m="2d">2D</button>
       <button class="primary" data-scr="${sc.n}" data-m="conv" ${state.ready ? '' : 'disabled'}>2D → 3D</button>
       <button data-scr="${sc.n}" data-m="fsbs" title="A game or player that draws side-by-side 3D">Side-by-side 3D</button></div></div>`).join('') ||
-    '<div class="empty">No screens found.</div>';
+    `<div class="empty">${state.mirror ? 'No screens found.' : 'Mirroring is off. Turn it on in Big Top\u2019s Settings > Sharing &amp; access (it works only at home).'}</div>`;
   $('#screens').querySelectorAll('button').forEach(b => b.onclick = () =>
     openPlayer({ screen: +b.dataset.scr, name: 'Screen ' + (+b.dataset.scr + 1), layout: b.dataset.m === 'fsbs' ? 'fsbs' : '2d' }, b.dataset.m, 0));
 }
