@@ -456,7 +456,7 @@ const sortTitle = t => (t || '').replace(/^(the|a|an)\s+/i, '').trim();
 const letterOf = t => { const c = sortTitle(t).charAt(0).toUpperCase(); return c >= 'A' && c <= 'Z' ? c : '#'; };
 const genresOf = g => (g || '').split(',').map(x => x.trim()).filter(Boolean);
 const fmtMin = m => m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`;
-const is3d = v => ['3d', 'hsbs', 'fsbs'].includes(v);
+const is3d = v => ['3d', 'hsbs', 'fsbs', 'hou', 'fou'].includes(v);
 // the file's container: MOFLEX plays as it is; MP4/MKV/AVI are converted as they play
 const fmtOf = it => (it.fmt || ((it.path || '').split('.').pop() || '')).toUpperCase();
 
@@ -601,7 +601,7 @@ $('#search').oninput = () => renderGrid();
 // ---------- detail views (click a title) ----------
 function tagsOf(it) {
   const t = [];
-  if (is3d(it.info.is3d)) t.push(`<span class="pill b3d">${{ hsbs: '3D Half SBS', fsbs: '3D Full SBS' }[it.info.is3d] || '3D'}</span>`);
+  if (is3d(it.info.is3d)) t.push(`<span class="pill b3d">${{ hsbs: '3D Half SBS', fsbs: '3D Full SBS', hou: '3D Half OU', fou: '3D Full OU' }[it.info.is3d] || '3D'}</span>`);
   if (it.fmt) t.push(`<span class="pill">${esc(it.fmt)}</span>`);
   if (it.super) t.push('<span class="pill bsup">SUPER MOFLEX</span>');
   return t.join('');
@@ -819,8 +819,8 @@ function libDialog(lib) {
 
 // moflex holds its own stereo layout: 2D or 3D. Other formats must say how the frame splits.
 const is3dSel = (v, moflex, detected) => {
-  const opts = moflex ? [['2d', '2D'], ['3d', '3D']] : [['2d', '2D'], ['hsbs', '3D Half SBS'], ['fsbs', '3D Full SBS']];
-  const name = { '2d': '2D', '3d': '3D', hsbs: '3D Half SBS', fsbs: '3D Full SBS' };
+  const opts = moflex ? [['2d', '2D'], ['3d', '3D']] : [['2d', '2D'], ['hsbs', '3D Half SBS'], ['fsbs', '3D Full SBS'], ['hou', '3D Half OU'], ['fou', '3D Full OU']];
+  const name = { '2d': '2D', '3d': '3D', hsbs: '3D Half SBS', fsbs: '3D Full SBS', hou: '3D Half OU', fou: '3D Full OU' };
   return `<select id="e3d"><option value="">As detected (${name[detected] || '2D'})</option>` +
     opts.map(([k, t]) => `<option value="${k}" ${v === k ? 'selected' : ''}>${t}</option>`).join('') + '</select>';
 };
@@ -1279,8 +1279,7 @@ async function setupWizard() {
         const ok = d.offerOld || d.offerNew;
         body = `<ul>${rows}${wrows}</ul>` + (t.error ? `<p class="err">${esc(t.error)}</p>` : '') +
           (d.web ? `<p class="hint">The browser player uses ${esc(tierName(d.web))} (${x(d.webSpd)}${d.webSlow ? ' -- it may pause on this computer' : ''}).</p>` : '') +
-          (ok ? `<p><b>2D to 3D is on</b>, at ${esc(tierName(d.setting))}. The 3DS offers <b>Play in 3D</b> on 2D videos
-                 ${d.offerOld && d.offerNew ? '' : d.offerOld ? '(an Old 3DS; a New 3DS can turn it on in VIDEO, with a warning)' : '(a New 3DS; an Old 3DS can turn it on in VIDEO, with a warning)'}.</p>`
+          (ok ? `<p><b>2D to 3D is on</b>, at ${esc(tierName(d.setting))}. The 3DS offers <b>Play in 3D</b> on 2D videos${d.offerOld && d.offerNew ? '' : d.offerOld ? ' (an Old 3DS; a New 3DS can turn it on in VIDEO, with a warning)' : ' (a New 3DS; an Old 3DS can turn it on in VIDEO, with a warning)'}.</p>`
               : d.setting ? `<p>This computer isn't quite fast enough to convert as it plays (it needs ${d.need}× real time).
                  The 3DS won't offer it, but it can still be turned on in VIDEO > Format, with a warning that it may stutter.</p>`
               : `<p>2D to 3D couldn't run here.</p>`);

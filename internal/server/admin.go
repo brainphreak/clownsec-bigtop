@@ -700,14 +700,14 @@ func (s *Server) adEditItem(w http.ResponseWriter, r *http.Request) {
 	s.Store.Lock()
 	it := s.Store.DB.Items[r.PathValue("id")]
 	if it != nil {
-		// moflex: 2D or 3D (the file holds its own layout); other formats: 2D, half or full SBS
+		// moflex: 2D or 3D (the file holds its own layout); other formats: 2D, half or full SBS or OU
 		switch in.Is3D {
 		case "", "2d":
 		case "3d":
 			if !library.IsMoflex(it.Path) {
 				in.Is3D = "hsbs"
 			}
-		case "hsbs", "fsbs":
+		case "hsbs", "fsbs", "hou", "fou":
 			if library.IsMoflex(it.Path) {
 				in.Is3D = "3d"
 			}
