@@ -168,7 +168,7 @@ func (t *Tool) Status() Status {
 	defer t.mu.Unlock()
 	st := t.st
 	st.Found, st.FFmpeg, st.Version, st.Problem = f != "", f, t.version, t.problem
-	st.CanDownload = runtime.GOOS == "windows" && runtime.GOARCH == "amd64"
+	st.CanDownload = ffDownloads() != nil
 	switch runtime.GOOS {
 	case "darwin":
 		st.Hint = "Install it with Homebrew: brew install ffmpeg"
@@ -184,16 +184,40 @@ func (t *Tool) set(f func(*Status)) {
 	t.mu.Unlock()
 }
 
-// Windows: the gyan.dev "essentials" build (it has libx264), checked against its published SHA-256.
-const (
-	winZip    = "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip"
-	winZipSum = winZip + ".sha256"
-)
+// What Big Top downloads, each zip checked against its published SHA-256 (<zip>.sha256):
+//
+//	Windows: the gyan.dev "essentials" build (it has libx264).
+//	macOS:   Martin Riedl's signed static builds, ffmpeg and ffprobe in separate zips (libx264,
+//	         VideoToolbox and AVFoundation screen capture: everything Big Top uses). The same builds
+//	         Moflex Studio downloads.
+//	Linux:   none -- the static builds lack x11grab and PulseAudio (mirroring), so the distribution's.
+type ffZip struct {
+	url  string
+	want []string // the programs to take out of it
+}
 
-// Download fetches FFmpeg into Big Top's data folder (Windows only).
+const winZip = "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip"
+
+func ffDownloads() []ffZip {
+	mac := func(dir string) []ffZip {
+		b := "https://ffmpeg.martin-riedl.de/download/macos/" + dir + "/"
+		return []ffZip{{b + "ffmpeg.zip", []string{"ffmpeg"}}, {b + "ffprobe.zip", []string{"ffprobe"}}}
+	}
+	switch runtime.GOOS + "/" + runtime.GOARCH {
+	case "windows/amd64":
+		return []ffZip{{winZip, []string{"ffmpeg.exe", "ffprobe.exe"}}}
+	case "darwin/arm64":
+		return mac("arm64/1795207104_9.1")
+	case "darwin/amd64":
+		return mac("amd64/1795212433_9.1")
+	}
+	return nil
+}
+
+// Download fetches FFmpeg into Big Top's data folder (Windows and macOS).
 func (t *Tool) Download() error {
-	if runtime.GOOS != "windows" || runtime.GOARCH != "amd64" {
-		return errors.New("Big Top can only download FFmpeg on Windows; " + t.Status().Hint)
+	if ffDownloads() == nil {
+		return errors.New("Big Top can't download FFmpeg on this system; " + t.Status().Hint)
 	}
 	t.mu.Lock()
 	if t.st.State != "" {
@@ -232,28 +256,54 @@ func (t *Tool) download() error {
 		}
 		return r, err
 	}
-	r, err := get(winZipSum)
-	if err != nil {
-		return err
+	dl := ffDownloads()
+	var total int64 // the whole download's size, for one progress bar
+	for _, z := range dl {
+		if r, err := cl.Head(z.url); err == nil {
+			if r.StatusCode == 200 && r.ContentLength > 0 {
+				total += r.ContentLength
+			}
+			r.Body.Close()
+		}
 	}
-	sb, _ := io.ReadAll(io.LimitReader(r.Body, 4096))
-	r.Body.Close()
-	want := strings.ToLower(strings.TrimSpace(strings.Fields(string(sb) + " ")[0]))
-	if len(want) != 64 {
-		return errors.New("FFmpeg's checksum file didn't make sense")
+	if total > 0 {
+		t.set(func(s *Status) { s.Total = total })
 	}
 	dir := filepath.Join(t.dataDir, "ffmpeg")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
+	for _, z := range dl {
+		r, err := get(z.url + ".sha256")
+		if err != nil {
+			return err
+		}
+		sb, _ := io.ReadAll(io.LimitReader(r.Body, 4096))
+		r.Body.Close()
+		want := strings.ToLower(strings.TrimSpace(strings.Fields(string(sb) + " ")[0]))
+		if len(want) != 64 {
+			return errors.New("FFmpeg's checksum file didn't make sense")
+		}
+		if err := t.fetchZip(get, z, want, dir, total == 0); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// fetchZip downloads one zip, checks it, and takes z.want out of it into dir
+func (t *Tool) fetchZip(get func(string) (*http.Response, error), z ffZip, want, dir string, addTotal bool) error {
 	tmp := filepath.Join(dir, "download.zip")
 	defer os.Remove(tmp)
-	r, err = get(winZip)
+	r, err := get(z.url)
 	if err != nil {
 		return err
 	}
 	defer r.Body.Close()
-	t.set(func(s *Status) { s.Total = r.ContentLength })
+	if addTotal && r.ContentLength > 0 {
+		t.set(func(s *Status) { s.Total += r.ContentLength })
+	}
+	t.set(func(s *Status) { s.State = "downloading" })
 	f, err := os.Create(tmp)
 	if err != nil {
 		return err
@@ -276,9 +326,13 @@ func (t *Tool) download() error {
 	}
 	defer zr.Close()
 	got := 0
-	for _, zf := range zr.File { // ffmpeg-9.0.2-essentials_build/bin/ffmpeg.exe
+	for _, zf := range zr.File { // Windows: ffmpeg-9.0.2-essentials_build/bin/ffmpeg.exe; macOS: ffmpeg
 		base := filepath.Base(zf.Name)
-		if !strings.EqualFold(base, "ffmpeg.exe") && !strings.EqualFold(base, "ffprobe.exe") {
+		take := false
+		for _, w := range z.want {
+			take = take || strings.EqualFold(base, w)
+		}
+		if !take || zf.FileInfo().IsDir() {
 			continue
 		}
 		rc, err := zf.Open()
@@ -291,13 +345,18 @@ func (t *Tool) download() error {
 		if err != nil {
 			return err
 		}
-		if err := os.WriteFile(filepath.Join(dir, strings.ToLower(base)), buf.Bytes(), 0o755); err != nil {
+		// written beside, then renamed: a running ffmpeg's file is never half-replaced
+		dst := filepath.Join(dir, strings.ToLower(base))
+		if err := os.WriteFile(dst+".new", buf.Bytes(), 0o755); err != nil {
+			return err
+		}
+		if err := os.Rename(dst+".new", dst); err != nil {
 			return err
 		}
 		got++
 	}
-	if got < 2 {
-		return errors.New("ffmpeg.exe / ffprobe.exe weren't in the download")
+	if got < len(z.want) {
+		return fmt.Errorf("%s weren't in the download", strings.Join(z.want, " / "))
 	}
 	return nil
 }

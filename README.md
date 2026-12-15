@@ -76,7 +76,7 @@ together in step, and 2D videos turned into 3D as they play.
 | Linux | 64-bit x86 (amd64) |
 | Network | the same home network as the 3DS (wired or Wi-Fi) |
 | Videos | on a local drive, a USB drive or a mounted network share |
-| FFmpeg | needed for everything except plain moflex streaming to the 3DS. Windows: Big Top downloads it for you. macOS: `brew install ffmpeg`. Linux: `sudo apt install ffmpeg` (or your distribution's package) |
+| FFmpeg | needed for everything except plain moflex streaming to the 3DS. Windows and macOS: Big Top downloads it for you (the **Download FFmpeg** button on its page). Linux: `sudo apt install ffmpeg` (or your distribution's package) |
 | The 3DS as a game controller (optional) | Windows, with the [ViGEmBus](https://github.com/nefarius/ViGEmBus/releases) driver ([Playing PC games](#playing-pc-games-on-the-3ds)) |
 | 2D to 3D (optional) | Windows: any DirectX 12 graphics card (NVIDIA, AMD, Intel). macOS: Apple silicon (not Intel Macs). Linux: a graphics chip with a Vulkan driver, else the processor (a fast one) |
 
@@ -137,8 +137,8 @@ To start Big Top with Windows, put a shortcut to it in the Startup folder (Win+R
    double-click works. (If it still refuses: **System Settings → Privacy & Security → Open Anyway**.)
 3. It runs in a **Terminal** window (keep it open while you watch) and its page opens in your
    browser. If macOS asks whether to accept incoming network connections, choose **Allow**.
-4. `brew install ffmpeg` for MP4/MKV/AVI, the browser player and mirroring
-   ([Homebrew](https://brew.sh)).
+4. For MP4/MKV/AVI, the browser player and mirroring, click **Download FFmpeg** on Big Top's page
+   (about 60 MB, once). Already have Homebrew's (`brew install ffmpeg`)? Big Top uses that instead.
 
 The `.command` ending is what makes a double-click open it in Terminal. For mirroring, macOS's
 permissions (Screen Recording, Accessibility) are given to **Terminal**, the app Big Top runs in.
@@ -895,6 +895,7 @@ kept in `app.json` in the data folder. On iPhone Safari, the app is the way to w
 | TMDB (api.themoviedb.org, image.tmdb.org) | with your own key, and posters |
 | GitHub | checking for updates (at start and every 12 hours), downloading them, 2D to 3D's packages, the VITURE library, yt-dlp and deno |
 | gyan.dev | FFmpeg, on Windows, when you click Download FFmpeg |
+| ffmpeg.martin-riedl.de | FFmpeg, on macOS, when you click Download FFmpeg |
 | YouTube | when you use YouTube |
 
 ---
@@ -918,7 +919,7 @@ Or the folder given with `-data`. Inside:
 | `bigtop.log` | the log on Windows (tray → *Show log*), and on Mac/Linux after an update restarted Big Top in the background |
 | `app.json` | the library page's and the apps' settings |
 | `cert.pem`, `key.pem` | the HTTPS certificate for VR |
-| `ffmpeg/` | FFmpeg (Windows, when Big Top downloaded it) |
+| `ffmpeg/` | FFmpeg (Windows and macOS, when Big Top downloaded it) |
 | `moflex/` | the moflex encoder, written there the first time it's needed |
 | `depth3d/` | 2D to 3D: ONNX Runtime and the depth models |
 | `youtube/` | yt-dlp and deno |
@@ -974,7 +975,7 @@ restart would interrupt anyone watching. **Settings → General → Check for up
 | "Can't reach Big Top" | The computer's address may have changed: find it again on the 3DS. A fixed address for the computer in your router avoids this. |
 | Windows deletes the .exe | A Microsoft Defender false positive: see [Windows](#windows). |
 | "Port 32500 is in use" | Big Top is already running, or another program uses the port: start with `-port 32510` and use that address on the 3DS. |
-| MP4/MKV don't play, "FFmpeg not found" | Install FFmpeg (Windows: the **Download FFmpeg** bar; Mac: `brew install ffmpeg`; Linux: your package manager). Big Top notices it within 30 seconds. |
+| MP4/MKV don't play, "FFmpeg not found" | Install FFmpeg (Windows and Mac: the **Download FFmpeg** button; Linux: your package manager). Big Top notices it within 30 seconds. |
 | A video has the wrong title or poster | **Edit info**: correct it or search TMDB. |
 | An episode shows up as a movie | Use a **TV shows** library, or name it `S01E02` / `1x02`, or set Show / Season / Episode in Edit info. |
 | Playback stutters on the 3DS | Usually Wi-Fi: move closer to the router (a 3DS only uses 2.4 GHz). The player's **Test connection** checks the link; its log is `moflex_player/bigtop_log.txt` on the SD card, and each stream's is `moflex_player/stream_log.txt`. On an Old 3DS, check the encoder's speed (**Settings → 3DS playback → Test this computer**). |
