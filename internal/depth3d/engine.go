@@ -57,6 +57,11 @@ func (e *Engine) session(tier, w, h int) (*Session, error) {
 	if !ok {
 		return nil, errors.New("the 2D-to-3D model isn't installed")
 	}
+	return e.load(m, path, tier)
+}
+
+// load: a model file's session, loaded once and kept
+func (e *Engine) load(m Model, path string, tier int) (*Session, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if s := e.sess[path]; s != nil {
@@ -133,6 +138,40 @@ func (e *Engine) ConverterAt(t, w, h, outW, outH int) (*Converter, error) {
 		return nil, err
 	}
 	return NewConverterSize(s, w, h, outW, outH, Defaults), nil
+}
+
+// GameConverter: Game mode's converter -- the gaming model (trained on game pictures) at the size
+// GamingTier picks for the 3DS's depth size, or the usual model when it isn't installed here.
+func (e *Engine) GameConverter(w, h, outW, outH int) (*Converter, error) {
+	t := e.Tier()
+	if g := e.Pk.GamingTier(t); g > 0 {
+		if m, path, ok := e.Pk.ModelNamed("gaming", g, w, h); ok {
+			s, err := e.load(m, path, g)
+			if err == nil {
+				return NewConverterSize(s, w, h, outW, outH, Defaults), nil
+			}
+			log.Printf("2D to 3D: the gaming model: %v (using the usual one)", err)
+		}
+	}
+	return e.ConverterAt(t, w, h, outW, outH)
+}
+
+// PreloadGame loads the gaming model in the background (CoreML takes seconds to load one; a game
+// stream shouldn't wait for it).
+func (e *Engine) PreloadGame() {
+	g := e.Pk.GamingTier(e.Tier())
+	if g <= 0 || e.Pk.LibPath() == "" {
+		return
+	}
+	go func() {
+		m, path, ok := e.Pk.ModelNamed("gaming", g, 400, 224)
+		if !ok {
+			return
+		}
+		if _, err := e.load(m, path, g); err != nil {
+			log.Printf("2D to 3D: the gaming model: %v", err)
+		}
+	}()
 }
 
 // Preload loads the widescreen models in the background (the shape most videos have): the 3DS's

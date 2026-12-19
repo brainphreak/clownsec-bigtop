@@ -52,6 +52,9 @@ type Config struct {
 	// second (0 = as fast as the depth model allows)
 	Depth3DTests []Depth3DTier `json:"depth3dTests,omitempty"`
 	Mirror3DFps  int           `json:"mirror3dFps,omitempty"`
+	// Depth3DGaming: Game mode's 2D to 3D uses the gaming depth model (Ultimate DAV2 ViT-S Gaming,
+	// trained on game pictures; the same network and speed as Distill Small) when it is installed
+	Depth3DGaming bool `json:"depth3dGaming,omitempty"`
 	// Depth3DSpeeds: every installed depth size's converter frames a second (Engine.Bench), by
 	// tier name -- the phone apps are offered only the sizes that keep up
 	Depth3DSpeeds map[string]float64 `json:"depth3dSpeeds,omitempty"`
@@ -224,6 +227,7 @@ func (c *Config) Snapshot() Config {
 		Depth3DWeb: c.Depth3DWeb, Depth3DWebSpd: c.Depth3DWebSpd, Depth3DWebEye: c.Depth3DWebEye,
 		Depth3DWebSlow: c.Depth3DWebSlow,
 		Depth3DTests:   append([]Depth3DTier(nil), c.Depth3DTests...), Mirror3DFps: c.Mirror3DFps,
+		Depth3DGaming: c.Depth3DGaming,
 		Depth3DSpeeds: maps.Clone(c.Depth3DSpeeds), AppTier: c.AppTier, AppEyeH: c.AppEyeH,
 		SetupDone: c.SetupDone, TMDBOff: c.TMDBOff, TMDBKey: c.TMDBKey,
 		RemoteOn: c.RemoteOn, RemoteKey: c.RemoteKey, MirrorOn: c.MirrorOn}

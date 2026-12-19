@@ -1084,7 +1084,15 @@ function setPanes() {
           <select id="smir3d">${[[0, 'As fast as it goes'], [30, '30 a second'], [24, '24 a second'], [20, '20 a second'], [15, '15 a second']]
             .map(([v, l]) => `<option value="${v}" ${(st.mirror3dFps || 0) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
         <div class="hint">Playing a demanding game with 3D on? Fewer pictures a second (or a lighter 3DS model) leaves the
-          graphics card more room for the game.</div></div>` : ''}`,
+          graphics card more room for the game.</div>
+        <div style="margin-top:12px">${st.gamingFor > 0
+          ? tog('sgame3d', st.depth3dGaming, 'Use the special gaming model in Game mode', {id: 'sgamehint', html: `A depth model trained on game
+            pictures (<a class="lk" href="https://huggingface.co/Jokeru1983/Ultimate_DAV2_ViT-S_Gaming" target="_blank" rel="noopener">Ultimate
+            DAV2 ViT-S Gaming</a> by Jokeru1983), for games mirrored to a New 3DS in Game mode; videos keep the usual model.
+            The same speed as the usual model, so this computer keeps up with it.
+            ${st.gamingTier > 0 ? '' : 'Ticking it downloads it first (about 100 MB).'} Licence: CC BY-NC 4.0 (non-commercial use only).`})
+          : `<div class="hint">The special gaming model for Game mode needs a computer fast enough for Distill-Any-Depth
+            (the 2D-to-3D test picked MiDaS here).</div>`}</div></div>` : ''}`,
     access: `
       <div class="sec"><h4>On your network</h4>
         ${tog('sremote', st.allowRemoteAdmin, 'Allow this setup page from other computers', 'Off: only this computer can change libraries and settings. Watching works either way.')}</div>
@@ -1181,6 +1189,27 @@ function settingsDialog(tab) {
   };
   if ($('#d3more')) $('#d3more').onclick = () => more(false);
   if ($('#d3large')) $('#d3large').onclick = () => more(true);
+  if ($('#sgame3d')) $('#sgame3d').onchange = async ev => {
+    const box = ev.target, hint = $('#sgamehint');
+    box.disabled = true;
+    try {
+      const r = await api('POST', '/admin/api/depth3d/gaming', { on: box.checked });
+      if (r.started) {
+        const tick = async () => {
+          if (!setdlg.open || !$('#sgamehint')) return;
+          const d = await api('GET', '/admin/api/depth3d'), p = d.packages || {};
+          if (p.state === 'downloading') { hint.textContent = `Downloading the gaming model… ${p.total ? Math.round(100 * p.done / p.total) : 0}%`; setTimeout(tick, 1500); return; }
+          await loadState();
+          if (p.error) { hint.textContent = 'Download failed: ' + p.error; box.checked = false; box.disabled = false; return; }
+          settingsDialog('d3');
+        };
+        setTimeout(tick, 800);
+        return;
+      }
+      await loadState();
+    } catch (x) { box.checked = !box.checked; hint.textContent = x.message; }
+    box.disabled = false;
+  };
   if ($('#d3off')) $('#d3off').onclick = async () => { await api('POST', '/admin/api/depth3d/off'); await loadState(); settingsDialog(); };
   const wireKey = () => {
     if ($('#snetip')) {

@@ -63,6 +63,7 @@ func (s *Server) adminRoutes(m *http.ServeMux) {
 	a("POST /admin/api/depth3d/test", s.adDepth3DTest)
 	a("POST /admin/api/depth3d/more", s.adDepth3DMore)
 	a("POST /admin/api/depth3d/off", s.adDepth3DOff)
+	a("POST /admin/api/depth3d/gaming", s.adDepth3DGaming)
 	a("POST /admin/api/setup/done", s.adSetupDone)
 	a("POST /admin/api/remote/unlock", s.adRemoteUnlock)
 	a("GET /admin/api/netcheck", s.adNetCheck)
@@ -170,6 +171,8 @@ func (s *Server) adState(w http.ResponseWriter, r *http.Request) {
 		"depth3dTests": c.Depth3DTests, "mirror3dFps": c.Mirror3DFps,
 		"depth3dWeb": c.Depth3DWeb, "depth3dWebEye": c.Depth3DWebEye, "depth3dWebSpd": c.Depth3DWebSpd,
 		"depth3dModels": s.depth3DModels(),
+		"depth3dGaming": c.Depth3DGaming, "gamingFor": gamingFor(c.Depth3DTier()),
+		"gamingTier": s.gamingTier(c.Depth3DTier()),
 	})
 }
 

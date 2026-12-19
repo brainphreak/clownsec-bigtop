@@ -175,6 +175,61 @@ func (s *Server) adDepth3DMore(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]bool{"started": true})
 }
 
+// gamingFor: the gaming model's size this computer's test allows (-1 = none: MiDaS or off)
+func gamingFor(tier int) int { return depth3d.GamingFor(tier) }
+
+// gamingTier: the gaming model's size Game mode would use here (-1 = none installed)
+func (s *Server) gamingTier(tier int) int {
+	if s.Depth3D == nil {
+		return -1
+	}
+	return s.Depth3D.Pk.GamingTier(tier)
+}
+
+// POST /admin/api/depth3d/gaming {"on": bool}: Game mode's gaming depth model. On: only where the
+// test passed Distill (the gaming model is the same network, so it keeps up wherever Distill does;
+// a computer that only manages MiDaS doesn't); its size for this computer is downloaded first if
+// it isn't here (in the background: the setup page follows the download), then it's switched on.
+func (s *Server) adDepth3DGaming(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		On bool `json:"on"`
+	}
+	readJSON(r, &in)
+	c := s.Cfg.Snapshot()
+	if !in.On {
+		s.Cfg.Update(func(c *config.Config) { c.Depth3DGaming = false })
+		writeJSON(w, map[string]bool{"on": false})
+		return
+	}
+	want := depth3d.GamingFor(c.Depth3DTier())
+	if want < 0 {
+		bad(w, "The gaming model needs a computer fast enough for Distill-Any-Depth (Big Top's 2D-to-3D test "+
+			"picked MiDaS, the lightest, here).")
+		return
+	}
+	on := func() {
+		s.Cfg.Update(func(c *config.Config) { c.Depth3DGaming = true })
+		s.Depth3D.PreloadGame()
+	}
+	if s.Depth3D.Pk.GamingTier(c.Depth3DTier()) == want {
+		on()
+		writeJSON(w, map[string]bool{"on": true})
+		return
+	}
+	go func() {
+		if err := s.Depth3D.Pk.InstallGaming([]int{want}); err != nil {
+			log.Printf("2D to 3D: the gaming model: %v", err)
+			return
+		}
+		if cs := s.Cfg.Snapshot(); s.Depth3D.Pk.GamingTier(cs.Depth3DTier()) < 0 {
+			log.Printf("2D to 3D: the gaming model: not in the 2D-to-3D packages yet")
+			return
+		}
+		on()
+	}()
+	writeJSON(w, map[string]bool{"started": true})
+}
+
 // POST /admin/api/depth3d/test: measure, pick and save, in the background
 func (s *Server) adDepth3DTest(w http.ResponseWriter, r *http.Request) {
 	d3t.Lock()
@@ -283,7 +338,11 @@ func (s *Server) MeasureDepthModels() {
 	// every size was loaded to be timed: keep only the ones in use
 	c := s.Cfg.Snapshot()
 	app, _ := s.AppPick()
-	s.Depth3D.Unload(c.Depth3DTier(), c.Depth3DWebTier(), app)
+	keep := []int{c.Depth3DTier(), c.Depth3DWebTier(), app}
+	if c.Depth3DGaming {
+		keep = append(keep, s.Depth3D.Pk.GamingTier(c.Depth3DTier()))
+	}
+	s.Depth3D.Unload(keep...)
 }
 
 // appStreamTest: the phone apps' 2D made 3D live -- their own stream (depth, eyes drawn side by

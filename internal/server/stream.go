@@ -150,6 +150,10 @@ func (s *Server) wants3D(r *http.Request) media.NewConverter3D {
 	if r.URL.Query().Get("conv3d") != "1" || s.Depth3D == nil || !s.Depth3D.Ready() {
 		return nil
 	}
+	// Game mode (mirroring a game to a New 3DS) with the gaming model chosen in Settings
+	if r.URL.Query().Get("game") == "1" && s.Cfg.Snapshot().Depth3DGaming {
+		return func(w, h, ow, oh int) (media.Converter3D, error) { return s.Depth3D.GameConverter(w, h, ow, oh) }
+	}
 	return func(w, h, ow, oh int) (media.Converter3D, error) { return s.Depth3D.Converter(w, h, ow, oh) }
 }
 

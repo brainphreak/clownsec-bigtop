@@ -39,7 +39,7 @@ type RuntimePkg struct {
 
 type Model struct {
 	File
-	Name   string `json:"name"` // "distill", "midas"
+	Name   string `json:"name"` // "distill", "midas", "gaming" (Ultimate DAV2 ViT-S Gaming: Game mode only)
 	Tier   int    `json:"tier"` // 322 / 392 / 448 (the input width); MiDaS: 256
 	H      int    `json:"h"`
 	W      int    `json:"w"`
@@ -69,6 +69,7 @@ type Status struct {
 	Accel     string `json:"accel,omitempty"`  // what will run the models
 	Models    []int  `json:"models,omitempty"` // Distill tiers present (322, 392, 448)
 	MiDaS     bool   `json:"midas,omitempty"`  // MiDaS present
+	Gaming    []int  `json:"gaming,omitempty"` // the gaming model's tiers present (Game mode's own, never the 3DS's choice)
 }
 
 // Packages manages the downloaded files in <data>/depth3d.
@@ -110,6 +111,10 @@ func (p *Packages) Status() Status {
 		}
 		if m.Name == "midas" {
 			st.MiDaS = true
+		} else if m.Name == "gaming" {
+			if !hasInt(st.Gaming, m.Tier) {
+				st.Gaming = append(st.Gaming, m.Tier)
+			}
 		} else if !hasInt(st.Models, m.Tier) {
 			st.Models = append(st.Models, m.Tier)
 		}
@@ -139,6 +144,16 @@ func (p *Packages) LibPath() string {
 // Model: the installed model for a picture of aspect w/h -- Distill at tier (the input width), the
 // one whose shape is closest to the picture's; tier 0 = MiDaS. ok = false: not installed.
 func (p *Packages) Model(tier int, w, h int) (Model, string, bool) {
+	name := "distill"
+	if tier == 0 {
+		name = "midas"
+	}
+	return p.ModelNamed(name, tier, w, h)
+}
+
+// ModelNamed: the same for one kind of model ("distill", "midas", "gaming"; MiDaS has one size,
+// so its tier is ignored).
+func (p *Packages) ModelNamed(name string, tier int, w, h int) (Model, string, bool) {
 	p.mu.Lock()
 	man := p.man
 	p.mu.Unlock()
@@ -148,7 +163,7 @@ func (p *Packages) Model(tier int, w, h int) (Model, string, bool) {
 	var best Model
 	found := false
 	for _, m := range man.Models {
-		if (tier == 0) != (m.Name == "midas") || (tier != 0 && m.Tier != tier) {
+		if m.Name != name || (name != "midas" && m.Tier != tier) {
 			continue
 		}
 		if !exists(filepath.Join(p.Dir, m.File.File)) {
@@ -162,6 +177,38 @@ func (p *Packages) Model(tier int, w, h int) (Model, string, bool) {
 	return best, filepath.Join(p.Dir, best.File.File), found
 }
 
+// GamingTiers: the gaming model's sizes (the Small family's: same network, same speed).
+var GamingTiers = []int{322, 392, 448}
+
+// GamingFor: the gaming model's size for a computer whose 3DS depth size is tier -- the biggest one
+// no bigger (the same network as Distill Small, so it runs at least as fast as what the test
+// passed). -1 = none: MiDaS (the test found this computer too slow for Distill) or 2D to 3D off.
+func GamingFor(tier int) int {
+	if tier > LargeTier {
+		tier -= LargeTier // Large passed: Small at the same width is lighter still
+	}
+	best := -1
+	for _, g := range GamingTiers {
+		if g <= tier {
+			best = g
+		}
+	}
+	return best
+}
+
+// GamingTier: GamingFor(tier) if that size is installed, else the biggest installed one below it;
+// -1 = none here.
+func (p *Packages) GamingTier(tier int) int {
+	want := GamingFor(tier)
+	best := -1
+	for _, g := range p.Status().Gaming {
+		if g <= want && g > best {
+			best = g
+		}
+	}
+	return best
+}
+
 // Install downloads the runtime for this platform and the models for the given Distill tiers
 // (midas: MiDaS too), checking each file; files already here and intact are kept.
 func (p *Packages) Install(tiers []int, midas bool) error {
@@ -172,7 +219,7 @@ func (p *Packages) Install(tiers []int, midas bool) error {
 	}
 	p.st = Status{State: "downloading", What: "depth3d.json"}
 	p.mu.Unlock()
-	err := p.install(tiers, midas)
+	err := p.install(tiers, midas, false)
 	p.mu.Lock()
 	p.st.State, p.st.What, p.st.Done, p.st.Total = "", "", 0, 0
 	p.st.Error = ""
@@ -183,7 +230,27 @@ func (p *Packages) Install(tiers []int, midas bool) error {
 	return err
 }
 
-func (p *Packages) install(tiers []int, midas bool) error {
+// InstallGaming downloads the gaming model at the given sizes (and the runtime, if missing).
+func (p *Packages) InstallGaming(tiers []int) error {
+	p.mu.Lock()
+	if p.st.State != "" {
+		p.mu.Unlock()
+		return errors.New("already downloading")
+	}
+	p.st = Status{State: "downloading", What: "depth3d.json"}
+	p.mu.Unlock()
+	err := p.install(tiers, false, true)
+	p.mu.Lock()
+	p.st.State, p.st.What, p.st.Done, p.st.Total = "", "", 0, 0
+	p.st.Error = ""
+	if err != nil {
+		p.st.Error = err.Error()
+	}
+	p.mu.Unlock()
+	return err
+}
+
+func (p *Packages) install(tiers []int, midas, gaming bool) error {
 	if err := os.MkdirAll(filepath.Join(p.Dir, "runtime"), 0o755); err != nil {
 		return err
 	}
@@ -210,7 +277,8 @@ func (p *Packages) install(tiers []int, midas bool) error {
 	}
 	want := []File{rp.File}
 	for _, m := range man.Models {
-		if (m.Name == "midas" && midas) || (m.Name == "distill" && hasInt(tiers, m.Tier)) {
+		if (m.Name == "midas" && midas) || (m.Name == "distill" && !gaming && hasInt(tiers, m.Tier)) ||
+			(m.Name == "gaming" && gaming && hasInt(tiers, m.Tier)) {
 			want = append(want, m.File)
 		}
 	}
