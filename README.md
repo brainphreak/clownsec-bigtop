@@ -459,7 +459,7 @@ change at once).
 | **📚 Libraries** | your libraries (type, folders, videos, missing), **Scan** and **Edit** each, **+ Add a library**, **Scan all libraries**, the last scan |
 | **⚙ General** | the **server name** (what the 3DS and the apps list), **Check for updates**, where FFmpeg is, **Quit Big Top** |
 | **🎮 3DS playback** | **Old 3DS encoding**: Auto (recommended) / Best quality / Fast, **Test this computer**, about the built-in moflex encoder |
-| **🕶 2D to 3D** | on/off, **Set up 2D to 3D** / **Test again** / **Turn off**, **more depth models** (sharper Small sizes, about 300 MB; the Large model, about 4 GB, for a strong graphics card), the 3DS's and the browser's depth model by hand, the browser's 3D picture size (1080p / 720p / 360p per eye), and **Mirroring in 3D**: at most 30 / 24 / 20 / 15 pictures a second, to leave the graphics card to a game |
+| **🕶 2D to 3D** | on/off, **Set up 2D to 3D** / **Test again** / **Turn off**, **more depth models** (sharper Small sizes, about 300 MB; the Large model, about 4 GB, for a strong graphics card), the 3DS's and the browser's depth model by hand, the browser's 3D picture size (1080p / 720p / 360p per eye), and **Mirroring in 3D**: at most 30 / 24 / 20 / 15 pictures a second, to leave the graphics card to a game, and the special **gaming depth model** for Game mode |
 | **🌐 Sharing & access** | **Allow this setup page from other computers**, **remote access** (watching from outside the home: access key, internet address, port check, locked-out addresses), **mirroring** (show this computer's screen on a 3DS, which also turns on the 3DS's mouse, keyboard and controller; on a Mac, what macOS still has to allow) |
 | **🖼 Info & posters** | **TMDB** on/off and your own TMDB key, the Clownsec catalog's size, **Re-read every file's info** |
 
@@ -734,6 +734,12 @@ The buttons are placed as on an Xbox controller: the bottom face button is A, an
   that runs the depth model on the same graphics card as the game, so if the game slows down, set
   **Settings → 2D to 3D → Mirroring in 3D** to fewer pictures a second, or choose a lighter **3DS
   depth model** there.
+- **The gaming depth model:** **Settings → 2D to 3D → Mirroring in 3D → Use the special gaming model
+  in Game mode** gives Game mode's 2D → 3D a depth model trained on game pictures
+  ([Ultimate DAV2 ViT-S Gaming](https://huggingface.co/Jokeru1983/Ultimate_DAV2_ViT-S_Gaming) by
+  Jokeru1983), at the same speed as the usual one. It's offered when the 2D-to-3D test found this
+  computer fast enough for Distill-Any-Depth (not on one that only manages MiDaS); ticking it
+  downloads it (about 100 MB). Videos keep the usual model.
 - **Steam:** the 3DS shows up in **Settings → Controller** as an Xbox 360 controller, where you can
   test it, and Steam Input can remap it for a game like any controller. **Big Picture** mode is
   handy to pick and start games from the 3DS with the controller alone.
@@ -1084,7 +1090,10 @@ Big Top: LGPL-2.1-or-later, like the player. See [LICENSE](LICENSE).
 - **2D to 3D** downloads, only when turned on: [ONNX Runtime](https://onnxruntime.ai) (MIT,
   Microsoft; on Windows with DirectML), [Distill-Any-Depth](https://github.com/Westlake-AGI-Lab/Distill-Any-Depth)
   (MIT, © 2025 AGI Lab, Westlake University) and [MiDaS](https://github.com/isl-org/MiDaS) v2.1 small
-  (MIT, © 2019 Intel ISL), from this repository's `depth3d-v1` release.
+  (MIT, © 2019 Intel ISL), from this repository's `depth3d-v1` release. Optional, for Game mode:
+  [Ultimate DAV2 ViT-S Gaming](https://huggingface.co/Jokeru1983/Ultimate_DAV2_ViT-S_Gaming) by
+  **Jokeru1983** ([CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/): non-commercial use
+  only), converted to ONNX, downloaded only when its box is ticked.
 - **YouTube:** [yt-dlp](https://github.com/yt-dlp/yt-dlp) (Unlicense) and [deno](https://deno.com)
   (MIT), downloaded when first used.
 - **VITURE glasses:** VITURE's XR Glasses SDK, downloaded when first used.
